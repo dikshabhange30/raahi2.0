@@ -5,6 +5,10 @@ from alembic import context
 from app.core.config import settings
 from app.db.base import Base
 
+from app.core.config import settings
+from app.db.base import Base
+import app.models  # noqa: F401 - Ensures all models register with Base.metadata
+
 config = context.config
 
 # Load DATABASE_URL from our .env file instead of hardcoding it in alembic.ini
