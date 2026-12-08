@@ -189,6 +189,12 @@ def create_community(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="User entitlement record not found.",
         )
+    
+    if not entitlement.can_create_communities:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Your community creation privileges have been suspended by Platform Safety.",
+        )
 
     current_created = _get_active_created_count(db, user.id)
     if current_created >= entitlement.max_created_communities:
@@ -653,6 +659,14 @@ def transfer_community_ownership(
         .with_for_update()
         .first()
     )
+
+    if not new_owner_entitlement or not new_owner_entitlement.can_create_communities:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Recipient does not currently have community creation privileges.",
+        )
+
+
     new_owner_created = _get_active_created_count(db, new_owner.id)
     if new_owner_created >= new_owner_entitlement.max_created_communities:
         raise HTTPException(
