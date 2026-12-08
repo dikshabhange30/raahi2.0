@@ -1,5 +1,3 @@
-# Exports all models so SQLAlchemy and Alembic automatically recognize every table.
-
 from app.models.user import (
     User,
     UserProfile,
@@ -14,6 +12,11 @@ from app.models.rbac import (
     RolePermission,
     UserPlatformRole,
 )
+from app.models.community import (
+    Community,
+    CommunityMember,
+    CommunityBan,
+)
 
 __all__ = [
     "User",
@@ -26,4 +29,7 @@ __all__ = [
     "Permission",
     "RolePermission",
     "UserPlatformRole",
+    "Community",
+    "CommunityMember",
+    "CommunityBan",
 ]
