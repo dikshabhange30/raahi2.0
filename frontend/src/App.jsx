@@ -1,70 +1,119 @@
-import { useEffect, useState } from 'react';
-import apiClient from './api/client';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { AuthProvider } from './context/AuthContext';
+import ProtectedRoute from './routes/ProtectedRoute';
+
+import PublicLayout from './layouts/PublicLayout';
+import JoinerLayout from './layouts/JoinerLayout';
+
+import LandingPage from './features/public/LandingPage';
+import LoginPage from './features/auth/LoginPage';
+import RegisterPage from './features/auth/RegisterPage';
+import ResetPasswordPage from './features/auth/ResetPasswordPage';
+
+import JoinerHomePage from './features/joiner/JoinerHomePage';
+import ProfilePage from './features/joiner/ProfilePage';
+import ComingSoonPage from './features/joiner/ComingSoonPage';
 
 export default function App() {
-  const [health, setHealth] = useState(null);
-  const [error, setError] = useState(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const checkBackend = async () => {
-      try {
-        const response = await apiClient.get('/health');
-        setHealth(response.data);
-      } catch (err) {
-        setError(err.response?.data?.detail || 'Cannot reach FastAPI backend.');
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    checkBackend();
-  }, []);
-
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-6">
-      <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900/80 p-8 shadow-xl">
-        <div className="flex items-center justify-between mb-6">
-          <h1 className="text-2xl font-bold tracking-tight text-white">Raahi 2.0</h1>
-          <span className="rounded-full bg-indigo-500/15 px-3 py-1 text-xs font-medium text-indigo-300 border border-indigo-500/30">
-            Milestone 2B
-          </span>
-        </div>
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          {/* Public Editorial Website */}
+          <Route element={<PublicLayout />}>
+            <Route path="/" element={<LandingPage />} />
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/register" element={<RegisterPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
+          </Route>
 
-        <p className="text-sm text-slate-400 mb-6">
-          Verifying live communication between React, FastAPI, and PostgreSQL.
-        </p>
+          {/* Protected Joiner App */}
+          <Route
+            path="/app"
+            element={
+              <ProtectedRoute>
+                <JoinerLayout />
+              </ProtectedRoute>
+            }
+          >
+            <Route index element={<JoinerHomePage />} />
+            <Route path="profile" element={<ProfilePage />} />
+            <Route
+              path="discover"
+              element={
+                <ComingSoonPage
+                  title="Discover Communities"
+                  phase="Coming in Phase 4"
+                  description="Filter communities by your city, preferred language, category, and gender eligibility."
+                />
+              }
+            />
+            <Route
+              path="communities"
+              element={
+                <ComingSoonPage
+                  title="My Communities"
+                  phase="Coming in Phase 4"
+                  description="Manage the communities you have joined (up to 6 on the free plan) and the ones you created (up to 4)."
+                />
+              }
+            />
+            <Route
+              path="messages"
+              element={
+                <ComingSoonPage
+                  title="Private Messages"
+                  phase="Coming in Phase 6"
+                  description="Real-time WebSocket conversations unlocked once a help request is accepted."
+                />
+              }
+            />
+            <Route
+              path="help-requests"
+              element={
+                <ComingSoonPage
+                  title="Help Requests"
+                  phase="Coming in Phase 6"
+                  description="Send and review consent-based help requests from fellow community members."
+                />
+              }
+            />
+            <Route
+              path="notifications"
+              element={
+                <ComingSoonPage
+                  title="Notifications"
+                  phase="Coming in Phase 6"
+                  description="Live alerts for join approvals, replies, and help requests."
+                />
+              }
+            />
+            <Route
+              path="saved"
+              element={
+                <ComingSoonPage
+                  title="Saved Posts"
+                  phase="Coming in Phase 5"
+                  description="Bookmark useful local guides, housing tips, and answers."
+                />
+              }
+            />
+            <Route
+              path="settings"
+              element={
+                <ComingSoonPage
+                  title="Account Settings"
+                  phase="Coming in Phase 7 & 8"
+                  description="Manage account security, blocked users, and subscription entitlements."
+                />
+              }
+            />
+          </Route>
 
-        {loading && (
-          <div className="rounded-lg bg-slate-800/70 p-4 text-sm text-slate-300">
-            Connecting to backend...
-          </div>
-        )}
-
-        {!loading && error && (
-          <div className="rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-300">
-            <p className="font-semibold mb-1">Connection Failed</p>
-            <p>{error}</p>
-          </div>
-        )}
-
-        {!loading && health && (
-          <div className="space-y-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm">
-            <div className="flex justify-between">
-              <span className="text-slate-300">Backend Status</span>
-              <span className="font-semibold text-emerald-400 uppercase">{health.status}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-300">Database</span>
-              <span className="font-semibold text-emerald-400 capitalize">{health.database}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-300">Environment</span>
-              <span className="font-mono text-slate-200">{health.environment}</span>
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
+          {/* Catch-all */}
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
   );
 }

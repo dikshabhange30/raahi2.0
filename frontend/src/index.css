@@ -1,1 +1,43 @@
 @import "tailwindcss";
+
+:root {
+  /* Official Raahi Brand Palette */
+  --color-deep-jamun: #342A32;
+  --color-old-paper: #F3EBDD;
+  --color-terracotta: #B96D50;
+  --color-terracotta-dark: #9F583D;
+  --color-sage-olive: #899078;
+  --color-muted-haldi: #D8B878;
+  --color-sandstone: #D8C9B5;
+  --color-coffee-brown: #684B43;
+  --color-dusty-stone: #A8A18E;
+  --color-surface: #FAF6EF;
+}
+
+@theme {
+  --color-deep-jamun: #342A32;
+  --color-old-paper: #F3EBDD;
+  --color-terracotta: #B96D50;
+  --color-terracotta-dark: #9F583D;
+  --color-sage-olive: #899078;
+  --color-muted-haldi: #D8B878;
+  --color-sandstone: #D8C9B5;
+  --color-coffee-brown: #684B43;
+  --color-dusty-stone: #A8A18E;
+  --color-surface: #FAF6EF;
+
+  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
+}
+
+@layer base {
+  body {
+    background-color: var(--color-old-paper);
+    color: var(--color-deep-jamun);
+    font-family: var(--font-sans);
+  }
+
+  h1, h2, .font-editorial {
+    font-family: var(--font-display);
+  }
+}

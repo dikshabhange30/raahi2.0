@@ -1,0 +1,333 @@
+import { useEffect, useState } from 'react';
+import { Lock, ShieldAlert, CheckCircle2 } from 'lucide-react';
+import apiClient from '../../api/client';
+import { useAuth } from '../../context/AuthContext';
+import Card from '../../components/ui/Card';
+import Input from '../../components/ui/Input';
+import Button from '../../components/ui/Button';
+import Badge from '../../components/ui/Badge';
+
+const GENDER_LABELS = {
+  male: 'Male',
+  female: 'Female',
+  non_binary: 'Non-binary',
+};
+
+export default function ProfilePage() {
+  const { user, refreshUser } = useAuth();
+  const profile = user?.profile;
+
+  const [form, setForm] = useState({
+    full_name: profile?.full_name || '',
+    city: profile?.city || '',
+    preferred_language: profile?.preferred_language || '',
+    bio: profile?.bio || '',
+    is_gender_public: profile?.is_gender_public || false,
+  });
+  const [saving, setSaving] = useState(false);
+  const [saveMessage, setSaveMessage] = useState('');
+  const [saveError, setSaveError] = useState('');
+
+  // Gender correction request state
+  const [requestedGender, setRequestedGender] = useState('non_binary');
+  const [reason, setReason] = useState('');
+  const [corrections, setCorrections] = useState([]);
+  const [corrMessage, setCorrMessage] = useState('');
+  const [corrError, setCorrError] = useState('');
+  const [submittingCorr, setSubmittingCorr] = useState(false);
+
+  useEffect(() => {
+    if (profile) {
+      setForm({
+        full_name: profile.full_name,
+        city: profile.city,
+        preferred_language: profile.preferred_language,
+        bio: profile.bio || '',
+        is_gender_public: profile.is_gender_public,
+      });
+      const fallback = ['male', 'female', 'non_binary'].find(
+        (g) => g !== profile.gender
+      );
+      if (fallback) setRequestedGender(fallback);
+    }
+  }, [profile]);
+
+  const loadCorrections = async () => {
+    try {
+      const res = await apiClient.get('/users/me/gender-correction');
+      setCorrections(res.data);
+    } catch {
+      // Ignore on initial load
+    }
+  };
+
+  useEffect(() => {
+    loadCorrections();
+  }, []);
+
+  const handleSaveProfile = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    setSaveMessage('');
+    setSaveError('');
+    try {
+      await apiClient.patch('/users/me', form);
+      await refreshUser();
+      setSaveMessage('Profile updated successfully.');
+    } catch (err) {
+      setSaveError(err.response?.data?.detail || 'Failed to update profile.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleRequestCorrection = async (e) => {
+    e.preventDefault();
+    setSubmittingCorr(true);
+    setCorrMessage('');
+    setCorrError('');
+    try {
+      await apiClient.post('/users/me/gender-correction', {
+        requested_gender: requestedGender,
+        reason,
+      });
+      setReason('');
+      setCorrMessage('Gender correction request submitted for platform review.');
+      await loadCorrections();
+    } catch (err) {
+      const detail = err.response?.data?.detail;
+      setCorrError(Array.isArray(detail) ? detail[0]?.msg : detail || 'Request failed.');
+    } finally {
+      setSubmittingCorr(false);
+    }
+  };
+
+  return (
+    <div className="space-y-8">
+      <div>
+        <p className="text-xs font-semibold uppercase tracking-widest text-terracotta">
+          Member Identity
+        </p>
+        <h1 className="font-display text-3xl font-semibold text-deep-jamun mt-1">
+          Your Profile
+        </h1>
+      </div>
+
+      {/* Main Editable Profile Form */}
+      <Card className="space-y-5">
+        <div className="flex items-center justify-between border-b border-sandstone pb-4">
+          <div>
+            <h2 className="font-display text-xl font-semibold text-deep-jamun">
+              Personal &amp; City Details
+            </h2>
+            <p className="text-xs text-coffee-brown">
+              Update your city or language anytime when you relocate.
+            </p>
+          </div>
+          <Badge tone={user?.is_email_verified ? 'sage' : 'haldi'}>
+            {user?.is_email_verified ? 'Verified Email' : 'Unverified Email'}
+          </Badge>
+        </div>
+
+        {saveMessage && (
+          <div className="flex items-center gap-2 rounded-lg border border-sage-olive/50 bg-sage-olive/15 p-3 text-xs font-medium text-deep-jamun">
+            <CheckCircle2 className="h-4 w-4 text-sage-olive" />
+            {saveMessage}
+          </div>
+        )}
+        {saveError && (
+          <div className="rounded-lg border border-terracotta bg-terracotta/10 p-3 text-xs text-terracotta-dark">
+            {saveError}
+          </div>
+        )}
+
+        <form onSubmit={handleSaveProfile} className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Input
+              id="profile-name"
+              label="Full Name"
+              value={form.full_name}
+              onChange={(e) => setForm({ ...form, full_name: e.target.value })}
+              required
+            />
+            <Input
+              id="profile-email"
+              label="Email (Read-only)"
+              value={user?.email || ''}
+              disabled
+              className="opacity-75"
+            />
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Input
+              id="profile-city"
+              label="Current City"
+              value={form.city}
+              onChange={(e) => setForm({ ...form, city: e.target.value })}
+              required
+            />
+            <Input
+              id="profile-lang"
+              label="Preferred Language"
+              value={form.preferred_language}
+              onChange={(e) =>
+                setForm({ ...form, preferred_language: e.target.value })
+              }
+              required
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label
+              htmlFor="profile-bio"
+              className="block text-sm font-medium text-deep-jamun"
+            >
+              Bio
+            </label>
+            <textarea
+              id="profile-bio"
+              rows={3}
+              value={form.bio}
+              onChange={(e) => setForm({ ...form, bio: e.target.value })}
+              className="w-full rounded-lg border border-sandstone bg-surface px-3.5 py-2.5 text-sm text-deep-jamun focus:border-terracotta focus:outline-none focus:ring-2 focus:ring-terracotta/25"
+            />
+          </div>
+
+          <label className="flex items-center gap-2.5 text-sm text-deep-jamun cursor-pointer">
+            <input
+              type="checkbox"
+              checked={form.is_gender_public}
+              onChange={(e) =>
+                setForm({ ...form, is_gender_public: e.target.checked })
+              }
+              className="h-4 w-4 rounded border-sandstone accent-terracotta"
+            />
+            <span>Show my gender on my public member profile (off by default)</span>
+          </label>
+
+          <div className="pt-2">
+            <Button type="submit" variant="primary" disabled={saving}>
+              {saving ? 'Saving changes...' : 'Save Profile'}
+            </Button>
+          </div>
+        </form>
+      </Card>
+
+      {/* Protected Gender & Correction Workflow */}
+      <Card className="space-y-5">
+        <div className="flex items-start justify-between gap-4 border-b border-sandstone pb-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <Lock className="h-4 w-4 text-terracotta" />
+              <h2 className="font-display text-xl font-semibold text-deep-jamun">
+                Gender &amp; Community Eligibility
+              </h2>
+            </div>
+            <p className="text-xs text-coffee-brown">
+              To protect gender-specific communities from abuse, gender cannot be edited
+              directly. If you selected the wrong option by mistake, submit a review request below.
+            </p>
+          </div>
+          <Badge tone="sandstone">
+            Current: {GENDER_LABELS[profile?.gender] || profile?.gender}
+          </Badge>
+        </div>
+
+        {corrMessage && (
+          <div className="rounded-lg border border-sage-olive/50 bg-sage-olive/15 p-3 text-xs text-deep-jamun">
+            {corrMessage}
+          </div>
+        )}
+        {corrError && (
+          <div className="flex items-center gap-2 rounded-lg border border-terracotta bg-terracotta/10 p-3 text-xs text-terracotta-dark">
+            <ShieldAlert className="h-4 w-4 shrink-0" />
+            {corrError}
+          </div>
+        )}
+
+        <form onSubmit={handleRequestCorrection} className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <label
+                htmlFor="req-gender"
+                className="block text-sm font-medium text-deep-jamun"
+              >
+                Requested Gender
+              </label>
+              <select
+                id="req-gender"
+                value={requestedGender}
+                onChange={(e) => setRequestedGender(e.target.value)}
+                className="w-full rounded-lg border border-sandstone bg-surface px-3.5 py-2.5 text-sm text-deep-jamun focus:border-terracotta focus:outline-none"
+              >
+                {Object.entries(GENDER_LABELS)
+                  .filter(([key]) => key !== profile?.gender)
+                  .map(([key, label]) => (
+                    <option key={key} value={key}>
+                      {label}
+                    </option>
+                  ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label
+              htmlFor="corr-reason"
+              className="block text-sm font-medium text-deep-jamun"
+            >
+              Reason for Correction (minimum 10 characters)
+            </label>
+            <textarea
+              id="corr-reason"
+              rows={2}
+              placeholder="Explain briefly why this correction is needed..."
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              required
+              minLength={10}
+              className="w-full rounded-lg border border-sandstone bg-surface px-3.5 py-2.5 text-sm text-deep-jamun placeholder:text-dusty-stone focus:border-terracotta focus:outline-none"
+            />
+          </div>
+
+          <Button type="submit" variant="secondary" disabled={submittingCorr}>
+            {submittingCorr ? 'Submitting...' : 'Submit Correction Request'}
+          </Button>
+        </form>
+
+        {corrections.length > 0 && (
+          <div className="border-t border-sandstone pt-4 space-y-2">
+            <p className="text-xs font-semibold uppercase tracking-wider text-coffee-brown">
+              Your Request History
+            </p>
+            <div className="space-y-2">
+              {corrections.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex items-center justify-between rounded-lg border border-sandstone bg-old-paper/60 px-3.5 py-2.5 text-xs"
+                >
+                  <span>
+                    {GENDER_LABELS[item.current_gender]} →{' '}
+                    <strong>{GENDER_LABELS[item.requested_gender]}</strong>
+                  </span>
+                  <Badge
+                    tone={
+                      item.status === 'approved'
+                        ? 'sage'
+                        : item.status === 'rejected'
+                        ? 'terracotta'
+                        : 'haldi'
+                    }
+                  >
+                    {item.status}
+                  </Badge>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </Card>
+    </div>
+  );
+}
