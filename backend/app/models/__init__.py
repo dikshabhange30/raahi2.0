@@ -17,6 +17,13 @@ from app.models.community import (
     CommunityMember,
     CommunityBan,
 )
+from app.models.discussion import (
+    Post,
+    Comment,
+    Reaction,
+    SavedPost,
+    CommunityModLog,
+)
 
 __all__ = [
     "User",
@@ -32,4 +39,9 @@ __all__ = [
     "Community",
     "CommunityMember",
     "CommunityBan",
+    "Post",
+    "Comment",
+    "Reaction",
+    "SavedPost",
+    "CommunityModLog",
 ]
