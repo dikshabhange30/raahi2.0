@@ -1,8 +1,7 @@
-# Let's create an idempotent seed script so your database starts with the exact Platform Roles and Permissions we designed.
-
 from sqlalchemy.orm import Session
 from app.db.session import SessionLocal
 from app.models.rbac import PlatformRole, Permission, RolePermission
+from app.models.billing import Plan
 
 PERMISSIONS = [
     ("platform.all", "Full wildcard access for Platform Owner"),
@@ -81,9 +80,41 @@ ROLES = {
     },
 }
 
+DEFAULT_PLANS = [
+    {
+        "code": "joiner_plus_monthly",
+        "name": "Joiner Circle Pass (Monthly)",
+        "description": "Adds +6 extra community joining slots (12 total joined communities) without changing creator limits.",
+        "entitlement_type": "joiner_slots",
+        "extra_creator_slots": 0,
+        "extra_joiner_slots": 6,
+        "billing_interval": "monthly",
+        "price_paise": None,
+    },
+    {
+        "code": "creator_plus_monthly",
+        "name": "Community Steward Pass (Monthly)",
+        "description": "Adds +6 extra community creation slots (10 total owned communities) for active organizers.",
+        "entitlement_type": "creator_slots",
+        "extra_creator_slots": 6,
+        "extra_joiner_slots": 0,
+        "billing_interval": "monthly",
+        "price_paise": None,
+    },
+    {
+        "code": "raahi_bundle_yearly",
+        "name": "Raahi Complete Circle Bundle (Yearly)",
+        "description": "Adds +6 creator slots and +9 joiner slots for power community builders.",
+        "entitlement_type": "bundle",
+        "extra_creator_slots": 6,
+        "extra_joiner_slots": 9,
+        "billing_interval": "yearly",
+        "price_paise": None,
+    },
+]
+
 
 def seed_rbac(db: Session) -> None:
-    # 1. Insert permissions if missing
     perm_map: dict[str, Permission] = {}
     for code, desc in PERMISSIONS:
         perm = db.query(Permission).filter(Permission.code == code).first()
@@ -93,7 +124,6 @@ def seed_rbac(db: Session) -> None:
             db.flush()
         perm_map[code] = perm
 
-    # 2. Insert roles and map permissions
     for role_code, info in ROLES.items():
         role = db.query(PlatformRole).filter(PlatformRole.code == role_code).first()
         if not role:
@@ -122,9 +152,19 @@ def seed_rbac(db: Session) -> None:
     print("Platform roles and permissions seeded successfully.")
 
 
+def seed_plans(db: Session) -> None:
+    for item in DEFAULT_PLANS:
+        existing = db.query(Plan).filter(Plan.code == item["code"]).first()
+        if not existing:
+            db.add(Plan(**item, currency="INR", is_active=True))
+    db.commit()
+    print("Default subscription plans seeded successfully.")
+
+
 if __name__ == "__main__":
     db = SessionLocal()
     try:
         seed_rbac(db)
+        seed_plans(db)
     finally:
         db.close()

@@ -38,6 +38,13 @@ from app.models.safety import (
     Appeal,
     AuditLog,
 )
+from app.models.billing import (
+    Plan,
+    Subscription,
+    Payment,
+    PaymentWebhook,
+    Invoice,
+)
 
 __all__ = [
     "User",
@@ -68,4 +75,9 @@ __all__ = [
     "ModerationAction",
     "Appeal",
     "AuditLog",
+    "Plan",
+    "Subscription",
+    "Payment",
+    "PaymentWebhook",
+    "Invoice",
 ]
