@@ -24,6 +24,14 @@ from app.models.discussion import (
     SavedPost,
     CommunityModLog,
 )
+from app.models.communication import (
+    Block,
+    HelpRequest,
+    Conversation,
+    ConversationParticipant,
+    Message,
+    Notification,
+)
 
 __all__ = [
     "User",
@@ -44,4 +52,10 @@ __all__ = [
     "Reaction",
     "SavedPost",
     "CommunityModLog",
+    "Block",
+    "HelpRequest",
+    "Conversation",
+    "ConversationParticipant",
+    "Message",
+    "Notification",
 ]
