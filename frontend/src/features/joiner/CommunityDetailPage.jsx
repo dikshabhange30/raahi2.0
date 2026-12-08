@@ -15,6 +15,7 @@ import {
   ArrowLeft,
   HandHelping,
   ShieldBan,
+  Flag,
 } from 'lucide-react';
 import apiClient from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
@@ -23,6 +24,7 @@ import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
 import PostCard from '../../components/ui/PostCard';
 import ChatPanel from '../../components/ui/ChatPanel';
+import ReportModal from '../../components/ui/ReportModal';
 
 const TABS = [
   { id: 'all', label: 'Overview & Feed', postType: null },
@@ -49,12 +51,11 @@ export default function CommunityDetailPage() {
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState({ type: '', text: '' });
 
-  // Help request inline modal/drawer state
-  const [helpTarget, setHelpTarget] = useState(null); // { user_id, full_name }
+  const [helpTarget, setHelpTarget] = useState(null);
   const [helpNote, setHelpNote] = useState('');
   const [sendingHelp, setSendingHelp] = useState(false);
+  const [reportTarget, setReportTarget] = useState(null);
 
-  // New Post Composer state
   const [showComposer, setShowComposer] = useState(false);
   const [postForm, setPostForm] = useState({
     post_type: 'discussion',
@@ -573,10 +574,9 @@ export default function CommunityDetailPage() {
         </div>
       )}
 
-      {/* TAB CONTENT: MEMBERS, HELP REQUESTS & MODERATORS */}
+      {/* TAB CONTENT: MEMBERS, HELP REQUESTS, REPORTING & MODERATORS */}
       {activeTab === 'members' && (
         <div className="space-y-5">
-          {/* Help Request Composer Drawer */}
           {helpTarget && (
             <Card className="space-y-3 border-terracotta">
               <h3 className="font-display text-lg font-semibold text-deep-jamun">
@@ -677,6 +677,20 @@ export default function CommunityDetailPage() {
                   >
                     <ShieldBan className="h-3.5 w-3.5" />
                   </Button>
+                  <Button
+                    variant="ghost"
+                    className="py-1.5 px-2.5 text-xs text-terracotta-dark"
+                    onClick={() =>
+                      setReportTarget({
+                        targetType: 'community_owner',
+                        targetId: community.owner_id,
+                        targetLabel: `${community.owner_name} (Community Owner)`,
+                      })
+                    }
+                    title="Report community owner to Raahi Safety"
+                  >
+                    <Flag className="h-3.5 w-3.5" />
+                  </Button>
                 </div>
               )}
             </div>
@@ -739,6 +753,21 @@ export default function CommunityDetailPage() {
                             title="Block user"
                           >
                             <ShieldBan className="h-3.5 w-3.5" />
+                          </Button>
+
+                          <Button
+                            variant="ghost"
+                            className="py-1.5 px-2.5 text-xs text-terracotta-dark"
+                            onClick={() =>
+                              setReportTarget({
+                                targetType: 'user',
+                                targetId: m.user_id,
+                                targetLabel: m.full_name,
+                              })
+                            }
+                            title="Report member"
+                          >
+                            <Flag className="h-3.5 w-3.5" />
                           </Button>
 
                           {isOwner && (
@@ -871,6 +900,25 @@ export default function CommunityDetailPage() {
             </Card>
           )}
         </div>
+      )}
+
+      {reportTarget && (
+        <ReportModal
+          targetType={reportTarget.targetType}
+          targetId={reportTarget.targetId}
+          targetLabel={reportTarget.targetLabel}
+          communityId={community.id}
+          onClose={() => setReportTarget(null)}
+          onSubmitted={(rep) =>
+            setFeedback({
+              type: 'success',
+              text:
+                rep.routing_tier === 'platform_safety'
+                  ? 'Report routed directly to Raahi Platform Safety.'
+                  : 'Report submitted to community moderators.',
+            })
+          }
+        />
       )}
     </div>
   );

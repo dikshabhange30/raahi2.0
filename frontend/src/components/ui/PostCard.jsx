@@ -10,12 +10,14 @@ import {
   Trash2,
   CornerDownRight,
   Send,
+  Flag,
 } from 'lucide-react';
 import apiClient from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import Card from './Card';
 import Badge from './Badge';
 import Button from './Button';
+import ReportModal from './ReportModal';
 
 const POST_TYPE_STYLES = {
   discussion: { label: 'Discussion', tone: 'sandstone' },
@@ -35,7 +37,7 @@ function formatDate(isoString) {
 
 export default function PostCard({
   post,
-  currentUserRole = null, // 'owner' | 'moderator' | 'member' | null
+  currentUserRole = null,
   showCommunityName = false,
   onPostUpdated,
   onPostRemoved,
@@ -46,14 +48,14 @@ export default function PostCard({
   const [isPinned, setIsPinned] = useState(post.is_pinned);
   const [commentCount, setCommentCount] = useState(post.comment_count);
 
-  // Comments & nested replies state
   const [showComments, setShowComments] = useState(false);
   const [comments, setComments] = useState([]);
   const [loadingComments, setLoadingComments] = useState(false);
   const [newComment, setNewComment] = useState('');
-  const [replyingTo, setReplyingTo] = useState(null); // { id, author_name }
+  const [replyingTo, setReplyingTo] = useState(null);
   const [submittingComment, setSubmittingComment] = useState(false);
   const [commentError, setCommentError] = useState('');
+  const [showReportModal, setShowReportModal] = useState(false);
 
   const isAuthor = user?.id === post.author_id;
   const isModOrOwner =
@@ -184,7 +186,6 @@ export default function PostCard({
     }
   };
 
-  // Group comments into top-level and direct replies
   const topLevelComments = comments.filter((c) => !c.parent_comment_id);
   const repliesByParent = comments.reduce((acc, c) => {
     if (c.parent_comment_id) {
@@ -240,8 +241,18 @@ export default function PostCard({
           </div>
         </div>
 
-        {/* Author / Moderator Controls */}
+        {/* Author / Moderator / Report Controls */}
         <div className="flex items-center gap-1.5">
+          {!isAuthor && (
+            <button
+              type="button"
+              onClick={() => setShowReportModal(true)}
+              title="Report post"
+              className="rounded-lg p-2 text-coffee-brown hover:bg-terracotta/15 hover:text-terracotta-dark transition-colors cursor-pointer"
+            >
+              <Flag className="h-4 w-4" />
+            </button>
+          )}
           {isModOrOwner && (
             <button
               type="button"
@@ -377,7 +388,6 @@ export default function PostCard({
 
                 return (
                   <div key={c.id} className="space-y-2">
-                    {/* Top-level Comment */}
                     <div className="rounded-lg border border-sandstone bg-surface p-3 space-y-1.5">
                       <div className="flex items-center justify-between gap-2 text-xs">
                         <div className="flex items-center gap-1.5">
@@ -446,7 +456,6 @@ export default function PostCard({
                       )}
                     </div>
 
-                    {/* Nested Replies */}
                     {childReplies.length > 0 && (
                       <div className="ml-5 space-y-2 border-l-2 border-sandstone pl-3">
                         {childReplies.map((reply) => {
@@ -498,7 +507,6 @@ export default function PostCard({
             </div>
           )}
 
-          {/* Add Comment / Reply Form */}
           {canParticipate ? (
             <form onSubmit={handleAddComment} className="space-y-2 pt-1">
               {replyingTo && (
@@ -544,6 +552,16 @@ export default function PostCard({
             </p>
           )}
         </div>
+      )}
+
+      {showReportModal && (
+        <ReportModal
+          targetType="post"
+          targetId={post.id}
+          targetLabel={post.title}
+          communityId={post.community_id}
+          onClose={() => setShowReportModal(false)}
+        />
       )}
     </Card>
   );
