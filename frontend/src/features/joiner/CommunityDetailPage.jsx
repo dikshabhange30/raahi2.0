@@ -9,20 +9,24 @@ import {
   PlusCircle,
   Search,
   Settings,
-  UserPlus,
   UserMinus,
   Ban,
   History,
   ArrowLeft,
+  HandHelping,
+  ShieldBan,
 } from 'lucide-react';
 import apiClient from '../../api/client';
+import { useAuth } from '../../context/AuthContext';
 import Card from '../../components/ui/Card';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
 import PostCard from '../../components/ui/PostCard';
+import ChatPanel from '../../components/ui/ChatPanel';
 
 const TABS = [
   { id: 'all', label: 'Overview & Feed', postType: null },
+  { id: 'chat', label: 'Community Chat', postType: null },
   { id: 'discussion', label: 'Discussions', postType: 'discussion' },
   { id: 'question', label: 'Q&A', postType: 'question' },
   { id: 'announcement', label: 'Announcements', postType: 'announcement' },
@@ -33,15 +37,22 @@ const TABS = [
 
 export default function CommunityDetailPage() {
   const { communityId } = useParams();
+  const { user } = useAuth();
 
   const [community, setCommunity] = useState(null);
   const [activeTab, setActiveTab] = useState('all');
   const [posts, setPosts] = useState([]);
   const [members, setMembers] = useState([]);
   const [modLogs, setModLogs] = useState([]);
+  const [chatConversation, setChatConversation] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState({ type: '', text: '' });
+
+  // Help request inline modal/drawer state
+  const [helpTarget, setHelpTarget] = useState(null); // { user_id, full_name }
+  const [helpNote, setHelpNote] = useState('');
+  const [sendingHelp, setSendingHelp] = useState(false);
 
   // New Post Composer state
   const [showComposer, setShowComposer] = useState(false);
@@ -52,7 +63,7 @@ export default function CommunityDetailPage() {
   });
   const [posting, setPosting] = useState(false);
 
-  const currentRole = community?.current_user_role; // 'owner' | 'moderator' | 'member' | null
+  const currentRole = community?.current_user_role;
   const isOwner = currentRole === 'owner';
   const isModOrOwner = currentRole === 'owner' || currentRole === 'moderator';
   const isParticipant = Boolean(currentRole);
@@ -69,7 +80,12 @@ export default function CommunityDetailPage() {
         const role = commData.current_user_role;
         const canMod = role === 'owner' || role === 'moderator';
 
-        if (tabId === 'members') {
+        if (tabId === 'chat') {
+          const chatRes = await apiClient.get(
+            `/communities/${communityId}/chat`
+          );
+          setChatConversation(chatRes.data);
+        } else if (tabId === 'members') {
           const memRes = await apiClient.get(
             `/communities/${communityId}/members`,
             { params: { status_filter: 'active' } }
@@ -133,7 +149,11 @@ export default function CommunityDetailPage() {
       await apiClient.post(`/communities/${communityId}/posts`, postForm);
       setPostForm({ post_type: 'discussion', title: '', content: '' });
       setShowComposer(false);
-      await loadCommunityAndFeed(activeTab, searchQuery);
+      if (activeTab === 'chat' || activeTab === 'members' || activeTab === 'rules') {
+        setActiveTab('all');
+      } else {
+        await loadCommunityAndFeed(activeTab, searchQuery);
+      }
     } catch (err) {
       const detail = err.response?.data?.detail;
       setFeedback({
@@ -144,6 +164,55 @@ export default function CommunityDetailPage() {
       });
     } finally {
       setPosting(false);
+    }
+  };
+
+  const handleSendHelpRequest = async (e) => {
+    e.preventDefault();
+    if (!helpTarget) return;
+    setSendingHelp(true);
+    setFeedback({ type: '', text: '' });
+    try {
+      await apiClient.post('/help-requests', {
+        receiver_id: helpTarget.user_id,
+        community_id: community.id,
+        message: helpNote.trim(),
+      });
+      setFeedback({
+        type: 'success',
+        text: `Help request sent to ${helpTarget.full_name}. Once accepted, private chat will unlock in Messages.`,
+      });
+      setHelpTarget(null);
+      setHelpNote('');
+    } catch (err) {
+      const detail = err.response?.data?.detail;
+      setFeedback({
+        type: 'error',
+        text: Array.isArray(detail)
+          ? detail[0]?.msg
+          : detail || 'Could not send help request.',
+      });
+    } finally {
+      setSendingHelp(false);
+    }
+  };
+
+  const handleBlockMember = async (targetUserId, targetName) => {
+    if (
+      !window.confirm(
+        `Block ${targetName}? They will not be able to send you help requests or private messages.`
+      )
+    ) {
+      return;
+    }
+    try {
+      const res = await apiClient.post(`/users/${targetUserId}/block`);
+      setFeedback({ type: 'success', text: res.data.message });
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text: err.response?.data?.detail || 'Failed to block user.',
+      });
     }
   };
 
@@ -205,7 +274,7 @@ export default function CommunityDetailPage() {
     );
   }
 
-  const isPostTab = !['members', 'rules'].includes(activeTab);
+  const isPostTab = !['chat', 'members', 'rules'].includes(activeTab);
 
   return (
     <div className="space-y-6">
@@ -262,7 +331,6 @@ export default function CommunityDetailPage() {
             </div>
           </div>
 
-          {/* Primary Actions */}
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             {isOwner && (
               <Link to={`/creator/communities/${community.id}`}>
@@ -409,10 +477,42 @@ export default function CommunityDetailPage() {
         ))}
       </div>
 
+      {/* TAB CONTENT: COMMUNITY GROUP CHAT */}
+      {activeTab === 'chat' && (
+        <div>
+          {!isParticipant ? (
+            <Card className="py-10 text-center space-y-3">
+              <h3 className="font-display text-xl font-semibold text-deep-jamun">
+                Members-Only Group Chat
+              </h3>
+              <p className="text-sm text-coffee-brown max-w-md mx-auto">
+                Join this community to chat in real time with fellow members and
+                the community creator.
+              </p>
+              {community.is_current_user_eligible && (
+                <Button variant="primary" onClick={handleJoin}>
+                  {community.visibility === 'private'
+                    ? 'Request to Join'
+                    : 'Join Community'}
+                </Button>
+              )}
+            </Card>
+          ) : chatConversation ? (
+            <ChatPanel
+              conversationId={chatConversation.id}
+              title={`${community.name} — Group Chat`}
+              subtitle={`Open to all active members & creator • ${community.city}`}
+              canModerate={isModOrOwner}
+            />
+          ) : (
+            <div className="h-64 rounded-xl border border-sandstone bg-surface/60 animate-pulse" />
+          )}
+        </div>
+      )}
+
       {/* TAB CONTENT: POSTS FEED */}
       {isPostTab && (
         <div className="space-y-5">
-          {/* Search within Community */}
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -473,99 +573,231 @@ export default function CommunityDetailPage() {
         </div>
       )}
 
-      {/* TAB CONTENT: MEMBERS & MODERATORS */}
+      {/* TAB CONTENT: MEMBERS, HELP REQUESTS & MODERATORS */}
       {activeTab === 'members' && (
-        <Card className="space-y-4">
-          <div className="flex items-center justify-between border-b border-sandstone pb-3">
-            <div>
-              <h2 className="font-display text-xl font-semibold text-deep-jamun">
-                Community Members &amp; Moderators
-              </h2>
+        <div className="space-y-5">
+          {/* Help Request Composer Drawer */}
+          {helpTarget && (
+            <Card className="space-y-3 border-terracotta">
+              <h3 className="font-display text-lg font-semibold text-deep-jamun">
+                Send Help Request to {helpTarget.full_name}
+              </h3>
               <p className="text-xs text-coffee-brown">
-                Owner: <strong>{community.owner_name}</strong>
+                Explain briefly what kind of local guidance or help you are
+                looking for. Private 1-on-1 chat unlocks only if they accept.
               </p>
+              <form onSubmit={handleSendHelpRequest} className="space-y-3">
+                <textarea
+                  rows={3}
+                  required
+                  minLength={5}
+                  maxLength={1000}
+                  value={helpNote}
+                  onChange={(e) => setHelpNote(e.target.value)}
+                  placeholder="e.g. Hi! I'm moving near your area next week and would love quick advice on good PGs and daily commute."
+                  className="w-full rounded-lg border border-sandstone bg-surface px-3.5 py-2 text-sm text-deep-jamun focus:border-terracotta focus:outline-none"
+                />
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    className="py-2 px-4 text-xs"
+                    disabled={sendingHelp}
+                  >
+                    {sendingHelp ? 'Sending...' : 'Send Help Request'}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="py-2 px-3 text-xs"
+                    onClick={() => {
+                      setHelpTarget(null);
+                      setHelpNote('');
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              </form>
+            </Card>
+          )}
+
+          <Card className="space-y-4">
+            <div className="flex items-center justify-between border-b border-sandstone pb-3">
+              <div>
+                <h2 className="font-display text-xl font-semibold text-deep-jamun">
+                  Community Members &amp; Moderators
+                </h2>
+                <p className="text-xs text-coffee-brown">
+                  Connect respectfully via Help Requests or manage circle roles.
+                </p>
+              </div>
+              <Badge tone="sage">{community.active_member_count} Total</Badge>
             </div>
-            <Badge tone="sage">{community.active_member_count} Total</Badge>
-          </div>
 
-          {loading ? (
-            <p className="text-sm text-coffee-brown animate-pulse">
-              Loading members...
-            </p>
-          ) : members.length === 0 ? (
-            <p className="text-sm text-coffee-brown">
-              No additional members have joined yet.
-            </p>
-          ) : (
-            <div className="space-y-3">
-              {members.map((m) => (
-                <div
-                  key={m.id}
-                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg border border-sandstone bg-old-paper/60 p-3.5"
-                >
-                  <div className="space-y-0.5">
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-semibold text-deep-jamun">
-                        {m.full_name}
-                      </span>
-                      {m.role === 'moderator' && (
-                        <Badge tone="sage">Moderator</Badge>
-                      )}
-                    </div>
-                    <p className="text-xs text-coffee-brown">
-                      {m.city} • Speaks {m.preferred_language}
-                    </p>
-                  </div>
+            {/* Community Owner Card */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg border border-terracotta/30 bg-terracotta/5 p-3.5">
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-semibold text-deep-jamun">
+                    {community.owner_name}
+                  </span>
+                  <Badge tone="terracotta">Community Creator</Badge>
+                </div>
+                <p className="text-xs text-coffee-brown">
+                  Primary steward of {community.name}
+                </p>
+              </div>
 
-                  {/* Moderation Controls */}
-                  {isModOrOwner && (
-                    <div className="flex flex-wrap items-center gap-2">
-                      {isOwner && (
-                        <Button
-                          variant="outline"
-                          className="py-1.5 px-2.5 text-xs"
-                          onClick={() =>
-                            handleToggleModerator(m.user_id, m.role)
-                          }
-                        >
-                          <Shield className="h-3.5 w-3.5 text-sage-olive" />
-                          {m.role === 'moderator'
-                            ? 'Demote to Member'
-                            : 'Make Moderator'}
-                        </Button>
-                      )}
+              {user?.id !== community.owner_id && (
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    className="py-1.5 px-3 text-xs"
+                    onClick={() =>
+                      setHelpTarget({
+                        user_id: community.owner_id,
+                        full_name: community.owner_name,
+                      })
+                    }
+                  >
+                    <HandHelping className="h-3.5 w-3.5 text-terracotta" />
+                    Ask for Help
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    className="py-1.5 px-2.5 text-xs"
+                    onClick={() =>
+                      handleBlockMember(
+                        community.owner_id,
+                        community.owner_name
+                      )
+                    }
+                    title="Block user"
+                  >
+                    <ShieldBan className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              )}
+            </div>
 
-                      {(isOwner || m.role === 'member') && (
-                        <>
+            {/* Members List */}
+            {loading ? (
+              <p className="text-sm text-coffee-brown animate-pulse">
+                Loading members...
+              </p>
+            ) : members.length === 0 ? (
+              <p className="text-sm text-coffee-brown">
+                No additional members have joined yet.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {members.map((m) => {
+                  const isSelf = user?.id === m.user_id;
+                  return (
+                    <div
+                      key={m.id}
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg border border-sandstone bg-old-paper/60 p-3.5"
+                    >
+                      <div className="space-y-0.5">
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-semibold text-deep-jamun">
+                            {m.full_name}
+                          </span>
+                          {m.role === 'moderator' && (
+                            <Badge tone="sage">Moderator</Badge>
+                          )}
+                          {isSelf && <Badge tone="haldi">You</Badge>}
+                        </div>
+                        <p className="text-xs text-coffee-brown">
+                          {m.city} • Speaks {m.preferred_language}
+                        </p>
+                      </div>
+
+                      {!isSelf && (
+                        <div className="flex flex-wrap items-center gap-2">
                           <Button
                             variant="outline"
+                            className="py-1.5 px-3 text-xs"
+                            onClick={() =>
+                              setHelpTarget({
+                                user_id: m.user_id,
+                                full_name: m.full_name,
+                              })
+                            }
+                          >
+                            <HandHelping className="h-3.5 w-3.5 text-terracotta" />
+                            Ask for Help
+                          </Button>
+
+                          <Button
+                            variant="ghost"
                             className="py-1.5 px-2.5 text-xs"
                             onClick={() =>
-                              handleRemoveMember(m.user_id, m.full_name, false)
+                              handleBlockMember(m.user_id, m.full_name)
                             }
+                            title="Block user"
                           >
-                            <UserMinus className="h-3.5 w-3.5" />
-                            Remove
+                            <ShieldBan className="h-3.5 w-3.5" />
                           </Button>
-                          <Button
-                            variant="outline"
-                            className="py-1.5 px-2.5 text-xs border-terracotta text-terracotta-dark"
-                            onClick={() =>
-                              handleRemoveMember(m.user_id, m.full_name, true)
-                            }
-                          >
-                            <Ban className="h-3.5 w-3.5" />
-                            Ban
-                          </Button>
-                        </>
+
+                          {isOwner && (
+                            <Button
+                              variant="outline"
+                              className="py-1.5 px-2.5 text-xs"
+                              onClick={() =>
+                                handleToggleModerator(m.user_id, m.role)
+                              }
+                            >
+                              <Shield className="h-3.5 w-3.5 text-sage-olive" />
+                              {m.role === 'moderator'
+                                ? 'Demote'
+                                : 'Make Mod'}
+                            </Button>
+                          )}
+
+                          {isModOrOwner &&
+                            (isOwner || m.role === 'member') && (
+                              <>
+                                <Button
+                                  variant="outline"
+                                  className="py-1.5 px-2.5 text-xs"
+                                  onClick={() =>
+                                    handleRemoveMember(
+                                      m.user_id,
+                                      m.full_name,
+                                      false
+                                    )
+                                  }
+                                >
+                                  <UserMinus className="h-3.5 w-3.5" />
+                                  Remove
+                                </Button>
+                                <Button
+                                  variant="outline"
+                                  className="py-1.5 px-2.5 text-xs border-terracotta text-terracotta-dark"
+                                  onClick={() =>
+                                    handleRemoveMember(
+                                      m.user_id,
+                                      m.full_name,
+                                      true
+                                    )
+                                  }
+                                >
+                                  <Ban className="h-3.5 w-3.5" />
+                                  Ban
+                                </Button>
+                              </>
+                            )}
+                        </div>
                       )}
                     </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </Card>
+                  );
+                })}
+              </div>
+            )}
+          </Card>
+        </div>
       )}
 
       {/* TAB CONTENT: RULES & MODERATION AUDIT LOG */}

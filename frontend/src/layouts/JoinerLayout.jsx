@@ -19,6 +19,7 @@ import {
   ArrowLeftRight,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useSocket } from '../context/SocketContext';
 
 const NAV_ITEMS = [
   { to: '/app', label: 'Home', icon: Home, end: true },
@@ -26,7 +27,7 @@ const NAV_ITEMS = [
   { to: '/app/communities', label: 'My Communities', icon: Users },
   { to: '/app/messages', label: 'Messages', icon: MessageSquare },
   { to: '/app/help-requests', label: 'Help Requests', icon: HandHelping },
-  { to: '/app/notifications', label: 'Notifications', icon: Bell },
+  { to: '/app/notifications', label: 'Notifications', icon: Bell, showBadge: true },
   { to: '/app/saved', label: 'Saved Posts', icon: Bookmark },
   { to: '/app/profile', label: 'Profile', icon: User },
   { to: '/app/settings', label: 'Settings', icon: Settings },
@@ -34,6 +35,7 @@ const NAV_ITEMS = [
 
 export default function JoinerLayout() {
   const { user, logout } = useAuth();
+  const { unreadNotifications } = useSocket();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -45,7 +47,6 @@ export default function JoinerLayout() {
   const SidebarContent = () => (
     <div className="flex h-full flex-col justify-between p-4">
       <div className="space-y-5">
-        {/* Brand */}
         <div className="flex items-center justify-between px-2 pt-1">
           <Link to="/app" className="flex items-center gap-2.5">
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-deep-jamun text-old-paper">
@@ -69,7 +70,6 @@ export default function JoinerLayout() {
           </button>
         </div>
 
-        {/* Mode Switcher */}
         <Link
           to="/creator"
           onClick={() => setMobileOpen(false)}
@@ -79,7 +79,6 @@ export default function JoinerLayout() {
           <ArrowLeftRight className="h-3.5 w-3.5 text-terracotta" />
         </Link>
 
-        {/* User City & Language Pill */}
         {user?.profile && (
           <div className="rounded-lg border border-sandstone bg-old-paper/60 p-3 text-xs space-y-1.5">
             <p className="font-semibold text-deep-jamun truncate">
@@ -96,30 +95,35 @@ export default function JoinerLayout() {
           </div>
         )}
 
-        {/* Navigation Links */}
         <nav className="space-y-1">
-          {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
+          {NAV_ITEMS.map(({ to, label, icon: Icon, end, showBadge }) => (
             <NavLink
               key={to}
               to={to}
               end={end}
               onClick={() => setMobileOpen(false)}
               className={({ isActive }) =>
-                `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                `flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
                   isActive
                     ? 'bg-terracotta text-surface'
                     : 'text-coffee-brown hover:bg-old-paper hover:text-deep-jamun'
                 }`
               }
             >
-              <Icon className="h-4 w-4 shrink-0" />
-              <span>{label}</span>
+              <span className="flex items-center gap-3">
+                <Icon className="h-4 w-4 shrink-0" />
+                <span>{label}</span>
+              </span>
+              {showBadge && unreadNotifications > 0 && (
+                <span className="rounded-full bg-muted-haldi px-2 py-0.5 text-[11px] font-bold text-deep-jamun">
+                  {unreadNotifications}
+                </span>
+              )}
             </NavLink>
           ))}
         </nav>
       </div>
 
-      {/* Sign out */}
       <div className="border-t border-sandstone pt-4">
         <button
           onClick={handleLogout}
