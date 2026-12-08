@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   Compass,
   Home,
@@ -16,6 +16,7 @@ import {
   X,
   MapPin,
   Languages,
+  ArrowLeftRight,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
@@ -43,17 +44,22 @@ export default function JoinerLayout() {
 
   const SidebarContent = () => (
     <div className="flex h-full flex-col justify-between p-4">
-      <div className="space-y-6">
+      <div className="space-y-5">
         {/* Brand */}
         <div className="flex items-center justify-between px-2 pt-1">
-          <div className="flex items-center gap-2.5">
+          <Link to="/app" className="flex items-center gap-2.5">
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-deep-jamun text-old-paper">
               <Compass className="h-4 w-4 text-muted-haldi" />
             </span>
-            <span className="font-display text-xl font-semibold text-deep-jamun">
-              Raahi
-            </span>
-          </div>
+            <div>
+              <span className="font-display text-xl font-semibold text-deep-jamun leading-none block">
+                Raahi
+              </span>
+              <span className="text-[10px] uppercase tracking-wider text-sage-olive font-semibold">
+                Joiner Mode
+              </span>
+            </div>
+          </Link>
           <button
             onClick={() => setMobileOpen(false)}
             className="lg:hidden text-coffee-brown hover:text-deep-jamun"
@@ -63,9 +69,19 @@ export default function JoinerLayout() {
           </button>
         </div>
 
+        {/* Mode Switcher */}
+        <Link
+          to="/creator"
+          onClick={() => setMobileOpen(false)}
+          className="flex items-center justify-between rounded-lg border border-sandstone bg-old-paper px-3 py-2 text-xs font-semibold text-deep-jamun hover:border-terracotta transition-colors"
+        >
+          <span>Switch to Creator Mode</span>
+          <ArrowLeftRight className="h-3.5 w-3.5 text-terracotta" />
+        </Link>
+
         {/* User City & Language Pill */}
         {user?.profile && (
-          <div className="rounded-lg border border-sandstone bg-old-paper/80 p-3 text-xs space-y-1.5">
+          <div className="rounded-lg border border-sandstone bg-old-paper/60 p-3 text-xs space-y-1.5">
             <p className="font-semibold text-deep-jamun truncate">
               {user.profile.full_name}
             </p>
@@ -118,14 +134,12 @@ export default function JoinerLayout() {
 
   return (
     <div className="min-h-screen bg-old-paper text-deep-jamun flex">
-      {/* Desktop Sidebar */}
       <aside className="hidden lg:block w-64 shrink-0 border-r border-sandstone bg-surface">
         <div className="sticky top-0 h-screen overflow-y-auto">
           <SidebarContent />
         </div>
       </aside>
 
-      {/* Mobile Drawer */}
       {mobileOpen && (
         <div className="fixed inset-0 z-40 lg:hidden flex">
           <div
@@ -138,9 +152,7 @@ export default function JoinerLayout() {
         </div>
       )}
 
-      {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Mobile Header */}
         <header className="lg:hidden flex items-center justify-between border-b border-sandstone bg-surface px-4 py-3">
           <button
             onClick={() => setMobileOpen(true)}
@@ -150,7 +162,12 @@ export default function JoinerLayout() {
             <Menu className="h-5 w-5" />
             <span className="font-display text-lg font-semibold">Raahi</span>
           </button>
-          <span className="text-xs text-coffee-brown">{user?.profile?.city}</span>
+          <Link
+            to="/creator"
+            className="text-xs font-semibold text-terracotta hover:underline"
+          >
+            Creator Mode →
+          </Link>
         </header>
 
         <main className="flex-1 mx-auto w-full max-w-5xl px-4 py-8 sm:px-8">

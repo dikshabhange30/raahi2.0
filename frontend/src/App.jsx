@@ -4,6 +4,7 @@ import ProtectedRoute from './routes/ProtectedRoute';
 
 import PublicLayout from './layouts/PublicLayout';
 import JoinerLayout from './layouts/JoinerLayout';
+import CreatorLayout from './layouts/CreatorLayout';
 
 import LandingPage from './features/public/LandingPage';
 import LoginPage from './features/auth/LoginPage';
@@ -11,8 +12,14 @@ import RegisterPage from './features/auth/RegisterPage';
 import ResetPasswordPage from './features/auth/ResetPasswordPage';
 
 import JoinerHomePage from './features/joiner/JoinerHomePage';
+import DiscoverCommunitiesPage from './features/joiner/DiscoverCommunitiesPage';
+import MyCommunitiesPage from './features/joiner/MyCommunitiesPage';
 import ProfilePage from './features/joiner/ProfilePage';
 import ComingSoonPage from './features/joiner/ComingSoonPage';
+
+import CreatorOverviewPage from './features/creator/CreatorOverviewPage';
+import CreateCommunityPage from './features/creator/CreateCommunityPage';
+import ManageCommunityPage from './features/creator/ManageCommunityPage';
 
 export default function App() {
   return (
@@ -27,7 +34,7 @@ export default function App() {
             <Route path="/reset-password" element={<ResetPasswordPage />} />
           </Route>
 
-          {/* Protected Joiner App */}
+          {/* Protected Joiner Workspace */}
           <Route
             path="/app"
             element={
@@ -37,27 +44,9 @@ export default function App() {
             }
           >
             <Route index element={<JoinerHomePage />} />
+            <Route path="discover" element={<DiscoverCommunitiesPage />} />
+            <Route path="communities" element={<MyCommunitiesPage />} />
             <Route path="profile" element={<ProfilePage />} />
-            <Route
-              path="discover"
-              element={
-                <ComingSoonPage
-                  title="Discover Communities"
-                  phase="Coming in Phase 4"
-                  description="Filter communities by your city, preferred language, category, and gender eligibility."
-                />
-              }
-            />
-            <Route
-              path="communities"
-              element={
-                <ComingSoonPage
-                  title="My Communities"
-                  phase="Coming in Phase 4"
-                  description="Manage the communities you have joined (up to 6 on the free plan) and the ones you created (up to 4)."
-                />
-              }
-            />
             <Route
               path="messages"
               element={
@@ -105,6 +94,64 @@ export default function App() {
                   title="Account Settings"
                   phase="Coming in Phase 7 & 8"
                   description="Manage account security, blocked users, and subscription entitlements."
+                />
+              }
+            />
+          </Route>
+
+          {/* Protected Community Creator Workspace */}
+          <Route
+            path="/creator"
+            element={
+              <ProtectedRoute>
+                <CreatorLayout />
+              </ProtectedRoute>
+            }
+          >
+            <Route index element={<CreatorOverviewPage />} />
+            <Route path="communities" element={<CreatorOverviewPage />} />
+            <Route path="create" element={<CreateCommunityPage />} />
+            <Route
+              path="communities/:communityId"
+              element={<ManageCommunityPage />}
+            />
+            <Route
+              path="discussions"
+              element={
+                <ComingSoonPage
+                  title="Community Discussions"
+                  phase="Coming in Phase 5"
+                  description="Manage posts, announcements, Q&A threads, and moderators inside your circles."
+                />
+              }
+            />
+            <Route
+              path="reports"
+              element={
+                <ComingSoonPage
+                  title="Community Moderation Queue"
+                  phase="Coming in Phase 7"
+                  description="Review community-level content reports within your moderator permissions."
+                />
+              }
+            />
+            <Route
+              path="analytics"
+              element={
+                <ComingSoonPage
+                  title="Community Growth Analytics"
+                  phase="Coming in Phase 9"
+                  description="Track member growth, active contributors, and engagement trends with Pandas & NumPy."
+                />
+              }
+            />
+            <Route
+              path="subscription"
+              element={
+                <ComingSoonPage
+                  title="Creator & Joiner Subscriptions"
+                  phase="Coming in Phase 8"
+                  description="Expand beyond your 4 created and 6 joined community slots."
                 />
               }
             />
