@@ -14,12 +14,15 @@ import ResetPasswordPage from './features/auth/ResetPasswordPage';
 import JoinerHomePage from './features/joiner/JoinerHomePage';
 import DiscoverCommunitiesPage from './features/joiner/DiscoverCommunitiesPage';
 import MyCommunitiesPage from './features/joiner/MyCommunitiesPage';
+import CommunityDetailPage from './features/joiner/CommunityDetailPage';
+import SavedPostsPage from './features/joiner/SavedPostsPage';
 import ProfilePage from './features/joiner/ProfilePage';
 import ComingSoonPage from './features/joiner/ComingSoonPage';
 
 import CreatorOverviewPage from './features/creator/CreatorOverviewPage';
 import CreateCommunityPage from './features/creator/CreateCommunityPage';
 import ManageCommunityPage from './features/creator/ManageCommunityPage';
+import CreatorDiscussionsPage from './features/creator/CreatorDiscussionsPage';
 
 export default function App() {
   return (
@@ -46,6 +49,11 @@ export default function App() {
             <Route index element={<JoinerHomePage />} />
             <Route path="discover" element={<DiscoverCommunitiesPage />} />
             <Route path="communities" element={<MyCommunitiesPage />} />
+            <Route
+              path="communities/:communityId"
+              element={<CommunityDetailPage />}
+            />
+            <Route path="saved" element={<SavedPostsPage />} />
             <Route path="profile" element={<ProfilePage />} />
             <Route
               path="messages"
@@ -78,16 +86,6 @@ export default function App() {
               }
             />
             <Route
-              path="saved"
-              element={
-                <ComingSoonPage
-                  title="Saved Posts"
-                  phase="Coming in Phase 5"
-                  description="Bookmark useful local guides, housing tips, and answers."
-                />
-              }
-            />
-            <Route
               path="settings"
               element={
                 <ComingSoonPage
@@ -115,16 +113,7 @@ export default function App() {
               path="communities/:communityId"
               element={<ManageCommunityPage />}
             />
-            <Route
-              path="discussions"
-              element={
-                <ComingSoonPage
-                  title="Community Discussions"
-                  phase="Coming in Phase 5"
-                  description="Manage posts, announcements, Q&A threads, and moderators inside your circles."
-                />
-              }
-            />
+            <Route path="discussions" element={<CreatorDiscussionsPage />} />
             <Route
               path="reports"
               element={

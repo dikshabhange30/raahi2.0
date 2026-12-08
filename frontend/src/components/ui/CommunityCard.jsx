@@ -10,6 +10,7 @@ import {
   Settings,
   CheckCircle2,
   Clock,
+  ArrowUpRight,
 } from 'lucide-react';
 import Card from './Card';
 import Badge from './Badge';
@@ -35,6 +36,8 @@ export default function CommunityCard({
   const isActiveMember = community.current_user_membership_status === 'active';
   const isPending = community.current_user_membership_status === 'pending';
   const genderLabel = GENDER_BADGES[community.gender_eligibility];
+  const canPreviewPublic =
+    community.visibility === 'public' && community.is_current_user_eligible;
 
   const handleJoinClick = async () => {
     if (community.visibility === 'private' || community.approval_required) {
@@ -67,9 +70,12 @@ export default function CommunityCard({
 
         {/* Title & Visibility */}
         <div className="flex items-start justify-between gap-2">
-          <h3 className="font-display text-xl font-semibold text-deep-jamun leading-snug">
+          <Link
+            to={`/app/communities/${community.id}`}
+            className="font-display text-xl font-semibold text-deep-jamun hover:text-terracotta transition-colors leading-snug"
+          >
             {community.name}
-          </h3>
+          </Link>
           <span
             title={
               community.visibility === 'private'
@@ -143,29 +149,42 @@ export default function CommunityCard({
         {!showNoteBox && (
           <div className="flex items-center justify-between gap-2">
             {isOwner ? (
-              <Link to={`/creator/communities/${community.id}`} className="w-full">
-                <Button variant="secondary" className="w-full py-2 text-xs">
-                  <Settings className="h-3.5 w-3.5" />
-                  Manage Community
-                </Button>
-              </Link>
+              <div className="flex w-full items-center gap-2">
+                <Link to={`/app/communities/${community.id}`} className="flex-1">
+                  <Button variant="primary" className="w-full py-2 text-xs">
+                    Open Circle
+                    <ArrowUpRight className="h-3.5 w-3.5" />
+                  </Button>
+                </Link>
+                <Link to={`/creator/communities/${community.id}`}>
+                  <Button
+                    variant="outline"
+                    className="py-2 px-2.5 text-xs"
+                    title="Manage settings"
+                  >
+                    <Settings className="h-3.5 w-3.5" />
+                  </Button>
+                </Link>
+              </div>
             ) : isActiveMember ? (
-              <>
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-sage-olive">
-                  <CheckCircle2 className="h-4 w-4" />
-                  Member
-                </span>
+              <div className="flex w-full items-center justify-between gap-2">
+                <Link to={`/app/communities/${community.id}`} className="flex-1">
+                  <Button variant="primary" className="w-full py-2 text-xs">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    Open Circle
+                  </Button>
+                </Link>
                 {onLeave && (
                   <Button
                     variant="outline"
-                    className="py-1.5 px-3 text-xs"
+                    className="py-2 px-3 text-xs"
                     onClick={() => onLeave(community.id)}
                     disabled={busy}
                   >
                     Leave
                   </Button>
                 )}
-              </>
+              </div>
             ) : isPending ? (
               <>
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-terracotta-dark">
@@ -189,18 +208,28 @@ export default function CommunityCard({
                 <span>Restricted to {genderLabel}</span>
               </div>
             ) : (
-              onJoin && (
-                <Button
-                  variant="primary"
-                  className="w-full py-2 text-xs"
-                  onClick={handleJoinClick}
-                  disabled={busy}
-                >
-                  {community.visibility === 'private' || community.approval_required
-                    ? 'Request to Join'
-                    : 'Join Circle'}
-                </Button>
-              )
+              <div className="flex w-full items-center gap-2">
+                {onJoin && (
+                  <Button
+                    variant="primary"
+                    className="flex-1 py-2 text-xs"
+                    onClick={handleJoinClick}
+                    disabled={busy}
+                  >
+                    {community.visibility === 'private' ||
+                    community.approval_required
+                      ? 'Request to Join'
+                      : 'Join Circle'}
+                  </Button>
+                )}
+                {canPreviewPublic && (
+                  <Link to={`/app/communities/${community.id}`}>
+                    <Button variant="outline" className="py-2 px-3 text-xs">
+                      View
+                    </Button>
+                  </Link>
+                )}
+              </div>
             )}
           </div>
         )}
