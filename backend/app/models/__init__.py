@@ -32,6 +32,12 @@ from app.models.communication import (
     Message,
     Notification,
 )
+from app.models.safety import (
+    Report,
+    ModerationAction,
+    Appeal,
+    AuditLog,
+)
 
 __all__ = [
     "User",
@@ -58,4 +64,8 @@ __all__ = [
     "ConversationParticipant",
     "Message",
     "Notification",
+    "Report",
+    "ModerationAction",
+    "Appeal",
+    "AuditLog",
 ]

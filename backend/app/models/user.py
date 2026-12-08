@@ -113,6 +113,9 @@ class UserEntitlement(Base):
         ForeignKey("users.id", ondelete="CASCADE"),
         primary_key=True,
     )
+    can_create_communities: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default="true", nullable=False
+    )
     max_created_communities: Mapped[int] = mapped_column(
         Integer, default=settings.FREE_MAX_CREATED_COMMUNITIES, nullable=False
     )
