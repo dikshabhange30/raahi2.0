@@ -18,3 +18,5 @@ frontend/.vite/
 # Uploads & Logs
 uploads/
 *.log
+
+backend/uploads/

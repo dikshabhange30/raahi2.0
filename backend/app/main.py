@@ -1,14 +1,17 @@
 from fastapi import FastAPI, Depends, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.rate_limit import auth_rate_limiter
 from app.db.session import get_db
+from app.services import media_service
 from app.api.v1 import (
     auth,
+    otp_auth,
     users,
     communities,
     discussions,
@@ -17,7 +20,6 @@ from app.api.v1 import (
     platform,
     billing,
     analytics,
-    otp_auth,
 )
 
 # Prevent accidental production startup with placeholder development secrets
@@ -58,7 +60,6 @@ RATE_LIMITED_AUTH_PATHS = {
 
 @app.middleware("http")
 async def security_and_rate_limit_middleware(request: Request, call_next):
-    # 1. Rate-limit sensitive authentication endpoints
     if (
         request.method == "POST"
         and request.url.path in RATE_LIMITED_AUTH_PATHS
@@ -74,7 +75,6 @@ async def security_and_rate_limit_middleware(request: Request, call_next):
 
     response = await call_next(request)
 
-    # 2. Attach defensive HTTP security headers
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
@@ -84,7 +84,16 @@ async def security_and_rate_limit_middleware(request: Request, call_next):
     return response
 
 
+# Ensure local upload folder exists and mount /uploads for profile photos
+media_service.ensure_upload_dirs()
+app.mount(
+    "/uploads",
+    StaticFiles(directory=str(media_service.UPLOAD_ROOT)),
+    name="uploads",
+)
+
 app.include_router(auth.router, prefix="/api/v1")
+app.include_router(otp_auth.router, prefix="/api/v1")
 app.include_router(users.router, prefix="/api/v1")
 app.include_router(communities.router, prefix="/api/v1")
 app.include_router(discussions.router, prefix="/api/v1")
@@ -93,7 +102,6 @@ app.include_router(safety.router, prefix="/api/v1")
 app.include_router(platform.router, prefix="/api/v1")
 app.include_router(billing.router, prefix="/api/v1")
 app.include_router(analytics.router, prefix="/api/v1")
-app.include_router(otp_auth.router, prefix="/api/v1")
 
 
 @app.get("/api/v1/health", tags=["System"])

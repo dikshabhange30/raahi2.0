@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
@@ -18,7 +18,7 @@ from app.schemas.user import (
     GenderCorrectionCreateRequest,
     GenderCorrectionResponse,
 )
-from app.services import user_service, preferences_service
+from app.services import user_service, preferences_service, media_service
 
 router = APIRouter(prefix="/users", tags=["Users & Profiles"])
 
@@ -59,6 +59,47 @@ def update_my_profile(
 ):
     updated_user = user_service.update_user_profile(db, current_user, payload)
     return _serialize_user_me(updated_user)
+
+
+@router.post("/me/avatar", response_model=UserMeResponse)
+async def upload_my_avatar(
+    file: UploadFile = File(...),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not current_user.profile:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User profile not found.",
+        )
+
+    new_url = await media_service.save_profile_avatar(
+        user_id=current_user.id,
+        upload=file,
+        old_avatar_url=current_user.profile.avatar_url,
+    )
+    current_user.profile.avatar_url = new_url
+    db.commit()
+    db.refresh(current_user)
+    return _serialize_user_me(current_user)
+
+
+@router.delete("/me/avatar", response_model=UserMeResponse)
+def remove_my_avatar(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not current_user.profile:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User profile not found.",
+        )
+
+    media_service.delete_local_avatar(current_user.profile.avatar_url)
+    current_user.profile.avatar_url = None
+    db.commit()
+    db.refresh(current_user)
+    return _serialize_user_me(current_user)
 
 
 @router.put("/me/preferences", response_model=UserMeResponse)

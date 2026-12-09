@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useSocket } from '../context/SocketContext';
+import Avatar from '../components/ui/Avatar';
 import CompleteProfileModal from '../components/ui/CompleteProfileModal';
 
 const NAV_ITEMS = [
@@ -41,7 +42,6 @@ export default function JoinerLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
 
-  // Show the Complete Profile popup once per login session if onboarding is incomplete
   useEffect(() => {
     if (!user?.id || !user?.profile) return;
     if (user.profile.onboarding_completed) {
@@ -105,27 +105,40 @@ export default function JoinerLayout() {
         </Link>
 
         {user?.profile && (
-          <div className="rounded-lg border border-sandstone bg-old-paper/60 p-3 text-xs space-y-1.5">
-            <p className="font-semibold text-deep-jamun truncate">
-              {user.profile.full_name}
-            </p>
-            <div className="flex items-center gap-1.5 text-coffee-brown">
-              <MapPin className="h-3.5 w-3.5 text-terracotta shrink-0" />
-              <span className="truncate">
-                {user.profile.preferred_cities?.length
-                  ? user.profile.preferred_cities.join(', ')
-                  : user.profile.city}
-              </span>
+          <Link
+            to="/app/profile"
+            onClick={() => setMobileOpen(false)}
+            className="block rounded-lg border border-sandstone bg-old-paper/60 p-3 text-xs space-y-2 hover:border-terracotta/60 transition-colors"
+          >
+            <div className="flex items-center gap-2.5">
+              <Avatar
+                src={user.profile.avatar_url}
+                name={user.profile.full_name}
+                size="sm"
+              />
+              <p className="font-semibold text-deep-jamun truncate">
+                {user.profile.full_name}
+              </p>
             </div>
-            <div className="flex items-center gap-1.5 text-coffee-brown">
-              <Languages className="h-3.5 w-3.5 text-sage-olive shrink-0" />
-              <span className="truncate">
-                {user.profile.languages?.length
-                  ? user.profile.languages.join(', ')
-                  : user.profile.preferred_language}
-              </span>
+            <div className="space-y-1">
+              <div className="flex items-center gap-1.5 text-coffee-brown">
+                <MapPin className="h-3.5 w-3.5 text-terracotta shrink-0" />
+                <span className="truncate">
+                  {user.profile.preferred_cities?.length
+                    ? user.profile.preferred_cities.join(', ')
+                    : user.profile.city}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 text-coffee-brown">
+                <Languages className="h-3.5 w-3.5 text-sage-olive shrink-0" />
+                <span className="truncate">
+                  {user.profile.languages?.length
+                    ? user.profile.languages.join(', ')
+                    : user.profile.preferred_language}
+                </span>
+              </div>
             </div>
-          </div>
+          </Link>
         )}
 
         <nav className="space-y-1">

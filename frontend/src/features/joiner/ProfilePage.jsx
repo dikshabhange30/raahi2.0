@@ -1,11 +1,19 @@
-import { useEffect, useState } from 'react';
-import { Lock, ShieldAlert, CheckCircle2, Sparkles } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import {
+  Lock,
+  ShieldAlert,
+  CheckCircle2,
+  Sparkles,
+  Camera,
+  Trash2,
+} from 'lucide-react';
 import apiClient from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import Card from '../../components/ui/Card';
 import Input from '../../components/ui/Input';
 import Button from '../../components/ui/Button';
 import Badge from '../../components/ui/Badge';
+import Avatar from '../../components/ui/Avatar';
 import SmartTagSelector from '../../components/ui/SmartTagSelector';
 
 const GENDER_LABELS = {
@@ -17,6 +25,12 @@ const GENDER_LABELS = {
 export default function ProfilePage() {
   const { user, refreshUser } = useAuth();
   const profile = user?.profile;
+  const fileInputRef = useRef(null);
+
+  // Avatar upload state
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [avatarMessage, setAvatarMessage] = useState('');
+  const [avatarError, setAvatarError] = useState('');
 
   const [form, setForm] = useState({
     full_name: profile?.full_name || '',
@@ -98,6 +112,62 @@ export default function ProfilePage() {
   useEffect(() => {
     loadCorrections();
   }, []);
+
+  const handleAvatarSelected = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setAvatarMessage('');
+    setAvatarError('');
+
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      setAvatarError('Please choose a JPG, PNG, or WebP image.');
+      e.target.value = '';
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      setAvatarError('Image must be smaller than 5 MB.');
+      e.target.value = '';
+      return;
+    }
+
+    setUploadingAvatar(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      await apiClient.post('/users/me/avatar', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      await refreshUser();
+      setAvatarMessage('Profile photo updated.');
+    } catch (err) {
+      setAvatarError(
+        err.response?.data?.detail || 'Could not upload profile photo.'
+      );
+    } finally {
+      setUploadingAvatar(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleRemoveAvatar = async () => {
+    if (!window.confirm('Remove your profile photo?')) return;
+    setUploadingAvatar(true);
+    setAvatarMessage('');
+    setAvatarError('');
+    try {
+      await apiClient.delete('/users/me/avatar');
+      await refreshUser();
+      setAvatarMessage('Profile photo removed.');
+    } catch (err) {
+      setAvatarError(
+        err.response?.data?.detail || 'Could not remove profile photo.'
+      );
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
 
   const handleSaveProfile = async (e) => {
     e.preventDefault();
@@ -190,6 +260,77 @@ export default function ProfilePage() {
           Your Profile
         </h1>
       </div>
+
+      {/* Profile Photo Card */}
+      <Card className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+          <div className="flex items-center gap-4">
+            <Avatar
+              src={profile?.avatar_url}
+              name={profile?.full_name}
+              size="lg"
+            />
+            <div className="space-y-1">
+              <h2 className="font-display text-xl font-semibold text-deep-jamun">
+                Profile Photo
+              </h2>
+              <p className="text-xs text-coffee-brown max-w-md">
+                Upload a JPG, PNG, or WebP photo (up to 5 MB). Your photo is
+                automatically centered and cropped to a clean square.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={handleAvatarSelected}
+              className="hidden"
+            />
+            <Button
+              type="button"
+              variant="primary"
+              className="text-xs py-2 px-4"
+              disabled={uploadingAvatar}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <Camera className="h-4 w-4" />
+              {uploadingAvatar
+                ? 'Uploading...'
+                : profile?.avatar_url
+                ? 'Change Photo'
+                : 'Upload Photo'}
+            </Button>
+
+            {profile?.avatar_url && (
+              <Button
+                type="button"
+                variant="outline"
+                className="text-xs py-2 px-3.5"
+                disabled={uploadingAvatar}
+                onClick={handleRemoveAvatar}
+              >
+                <Trash2 className="h-3.5 w-3.5 text-terracotta" />
+                Remove
+              </Button>
+            )}
+          </div>
+        </div>
+
+        {avatarMessage && (
+          <div className="flex items-center gap-2 rounded-lg border border-sage-olive/50 bg-sage-olive/15 p-3 text-xs font-medium text-deep-jamun">
+            <CheckCircle2 className="h-4 w-4 text-sage-olive shrink-0" />
+            {avatarMessage}
+          </div>
+        )}
+        {avatarError && (
+          <div className="rounded-lg border border-terracotta bg-terracotta/10 p-3 text-xs text-terracotta-dark">
+            {avatarError}
+          </div>
+        )}
+      </Card>
 
       {/* Main Editable Profile Form */}
       <Card className="space-y-5">
