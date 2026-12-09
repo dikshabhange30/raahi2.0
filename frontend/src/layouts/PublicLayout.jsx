@@ -27,16 +27,16 @@ export default function PublicLayout() {
 
           {/* Editorial Nav Links */}
           <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-coffee-brown">
-            <a href="#discover" className="hover:text-deep-jamun transition-colors">
+            <a href="/#discover" className="hover:text-deep-jamun transition-colors">
               Discover
             </a>
-            <a href="#how-it-works" className="hover:text-deep-jamun transition-colors">
+            <a href="/#how-it-works" className="hover:text-deep-jamun transition-colors">
               How it works
             </a>
-            <a href="#about" className="hover:text-deep-jamun transition-colors">
+            <a href="/#about" className="hover:text-deep-jamun transition-colors">
               About
             </a>
-            <a href="#safety" className="hover:text-deep-jamun transition-colors">
+            <a href="/#safety" className="hover:text-deep-jamun transition-colors">
               Safety
             </a>
           </nav>
@@ -66,16 +66,37 @@ export default function PublicLayout() {
       </main>
 
       <footer className="border-t border-sandstone bg-surface py-10 text-sm text-coffee-brown">
-        <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <div>
-            <p className="font-display text-lg font-semibold text-deep-jamun">Raahi</p>
-            <p className="text-xs text-coffee-brown mt-0.5">
-              A place where people find communities, friendships, local connections and a sense of belonging in a new city.
+        <div className="mx-auto max-w-6xl space-y-6 px-4 sm:px-6">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="font-display text-lg font-semibold text-deep-jamun">Raahi</p>
+              <p className="text-xs text-coffee-brown mt-0.5">
+                A place where people find communities, friendships, local connections and a sense of belonging in a new city.
+              </p>
+            </div>
+            <p className="text-xs text-dusty-stone">
+              Built with care for students, newcomers &amp; local communities.
             </p>
           </div>
-          <p className="text-xs text-dusty-stone">
-            Built with care for students, newcomers &amp; local communities.
-          </p>
+
+          {/* Public Policy & Contact Links (Required for Razorpay Live KYC) */}
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-sandstone pt-5 text-xs font-medium text-coffee-brown">
+            <Link to="/terms" className="hover:text-terracotta transition-colors">
+              Terms &amp; Conditions
+            </Link>
+            <Link to="/privacy" className="hover:text-terracotta transition-colors">
+              Privacy Policy
+            </Link>
+            <Link to="/refund-policy" className="hover:text-terracotta transition-colors">
+              Refund &amp; Cancellation Policy
+            </Link>
+            <Link to="/guidelines" className="hover:text-terracotta transition-colors">
+              Community Guidelines
+            </Link>
+            <Link to="/contact" className="hover:text-terracotta transition-colors">
+              Contact Us
+            </Link>
+          </div>
         </div>
       </footer>
     </div>
