@@ -14,11 +14,12 @@ from app.api.v1 import (
     safety,
     platform,
     billing,
+    analytics,
 )
 
 app = FastAPI(
     title=settings.APP_NAME,
-    version="0.7.0",
+    version="0.8.0",
     docs_url="/docs" if settings.ENVIRONMENT == "development" else None,
     redoc_url="/redoc" if settings.ENVIRONMENT == "development" else None,
 )
@@ -39,6 +40,7 @@ app.include_router(communication.router, prefix="/api/v1")
 app.include_router(safety.router, prefix="/api/v1")
 app.include_router(platform.router, prefix="/api/v1")
 app.include_router(billing.router, prefix="/api/v1")
+app.include_router(analytics.router, prefix="/api/v1")
 
 
 @app.get("/api/v1/health", tags=["System"])

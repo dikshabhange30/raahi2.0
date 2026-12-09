@@ -137,9 +137,9 @@ def compute_community_analytics(
         )
 
     # 3. Filter 30-day window activity using Pandas
-    recent_posts = [
-        p for p in posts if pd.Timestamp(p.created_at).tz_localize("UTC") if pd.Timestamp(p.created_at).tzinfo is None else pd.Timestamp(p.created_at) >= cutoff
-    ]
+    # recent_posts = [
+    #     p for p in posts if pd.Timestamp(p.created_at).tz_localize("UTC") if pd.Timestamp(p.created_at).tzinfo is None else pd.Timestamp(p.created_at) >= cutoff
+    # ]
     # Normalize timezone cleanly via Pandas Series
     post_ts = _to_utc_series([p.created_at for p in posts])
     comment_ts = _to_utc_series([c.created_at for c in comments])
