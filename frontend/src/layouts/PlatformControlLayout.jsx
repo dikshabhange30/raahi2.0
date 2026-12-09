@@ -3,6 +3,7 @@ import { Outlet, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ShieldCheck,
   LayoutDashboard,
+  BarChart3,
   Flag,
   Scale,
   Users,
@@ -20,6 +21,7 @@ import { useAuth } from '../context/AuthContext';
 
 const PLATFORM_SECTIONS = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { id: 'analytics', label: 'Platform Intelligence', icon: BarChart3 },
   { id: 'reports', label: 'Safety Reports', icon: Flag },
   { id: 'appeals', label: 'Appeals & Disputes', icon: Scale },
   { id: 'users', label: 'Users & Creators', icon: Users },

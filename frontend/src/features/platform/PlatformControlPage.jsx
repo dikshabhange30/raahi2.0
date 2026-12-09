@@ -22,6 +22,9 @@ export default function PlatformControlPage() {
   const activeTab = searchParams.get('tab') || 'overview';
 
   const [overview, setOverview] = useState(null);
+  const [platformAnalytics, setPlatformAnalytics] = useState(null);
+  const [analyticsDays, setAnalyticsDays] = useState(30);
+
   const [reports, setReports] = useState([]);
   const [appeals, setAppeals] = useState([]);
   const [users, setUsers] = useState([]);
@@ -38,7 +41,6 @@ export default function PlatformControlPage() {
   const [staffEmail, setStaffEmail] = useState('');
   const [staffRoleCode, setStaffRoleCode] = useState('safety_moderator');
 
-  // New Plan creation form state
   const [newPlan, setNewPlan] = useState({
     code: '',
     name: '',
@@ -60,6 +62,11 @@ export default function PlatformControlPage() {
       if (activeTab === 'overview') {
         const res = await apiClient.get('/platform/overview');
         setOverview(res.data);
+      } else if (activeTab === 'analytics') {
+        const res = await apiClient.get('/platform/analytics', {
+          params: { days: analyticsDays },
+        });
+        setPlatformAnalytics(res.data);
       } else if (activeTab === 'reports') {
         const res = await apiClient.get('/platform/reports');
         setReports(res.data);
@@ -106,7 +113,7 @@ export default function PlatformControlPage() {
     } finally {
       setLoading(false);
     }
-  }, [activeTab, userSearch, commSearch]);
+  }, [activeTab, userSearch, commSearch, analyticsDays]);
 
   useEffect(() => {
     loadSectionData();
@@ -241,7 +248,10 @@ export default function PlatformControlPage() {
     if (input === null) return;
     const parsed = Number(input.trim());
     if (Number.isNaN(parsed) || parsed < 0) {
-      setFeedback({ type: 'error', text: 'Please enter a valid non-negative number.' });
+      setFeedback({
+        type: 'error',
+        text: 'Please enter a valid non-negative number.',
+      });
       return;
     }
 
@@ -448,6 +458,225 @@ export default function PlatformControlPage() {
                 </p>
               </Card>
             </div>
+          )}
+        </div>
+      )}
+
+      {/* 1B. PLATFORM INTELLIGENCE (PANDAS & NUMPY ANALYTICS) */}
+      {activeTab === 'analytics' && (
+        <div className="space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-widest text-terracotta">
+                Pandas &amp; NumPy Intelligence
+              </p>
+              <h1 className="font-display text-3xl font-semibold text-deep-jamun mt-1">
+                Platform Growth, Cities &amp; Safety SLA
+              </h1>
+            </div>
+            <select
+              value={analyticsDays}
+              onChange={(e) => setAnalyticsDays(Number(e.target.value))}
+              className="rounded-lg border border-sandstone bg-surface px-3.5 py-2 text-sm text-deep-jamun focus:border-terracotta focus:outline-none"
+            >
+              <option value={7}>Last 7 days</option>
+              <option value={14}>Last 14 days</option>
+              <option value={30}>Last 30 days</option>
+              <option value={90}>Last 90 days</option>
+            </select>
+          </div>
+
+          {loading || !platformAnalytics ? (
+            <div className="h-64 rounded-xl border border-sandstone bg-surface/60 animate-pulse" />
+          ) : (
+            <>
+              <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+                <Card className="space-y-1">
+                  <span className="text-xs uppercase tracking-wider text-coffee-brown">
+                    Creators vs. Joiners
+                  </span>
+                  <p className="font-display text-2xl font-semibold text-deep-jamun">
+                    {platformAnalytics.overview.community_creators} /{' '}
+                    {platformAnalytics.overview.joiner_only_users}
+                  </p>
+                  <p className="text-xs text-coffee-brown">
+                    Creators vs. joiner-only accounts
+                  </p>
+                </Card>
+
+                <Card className="space-y-1">
+                  <span className="text-xs uppercase tracking-wider text-coffee-brown">
+                    Help Request Conversion
+                  </span>
+                  <p className="font-display text-2xl font-semibold text-sage-olive">
+                    {platformAnalytics.help_request_funnel.acceptance_rate_pct}%
+                  </p>
+                  <p className="text-xs text-coffee-brown">
+                    {platformAnalytics.help_request_funnel.accepted} accepted of{' '}
+                    {platformAnalytics.help_request_funnel.total_sent} sent
+                  </p>
+                </Card>
+
+                <Card className="space-y-1">
+                  <span className="text-xs uppercase tracking-wider text-coffee-brown">
+                    Safety Resolution SLA
+                  </span>
+                  <p className="font-display text-2xl font-semibold text-deep-jamun">
+                    {platformAnalytics.safety_metrics.median_resolution_hours}h
+                  </p>
+                  <p className="text-xs text-coffee-brown">
+                    Median (P90:{' '}
+                    {platformAnalytics.safety_metrics.p90_resolution_hours}h)
+                  </p>
+                </Card>
+
+                <Card className="space-y-1">
+                  <span className="text-xs uppercase tracking-wider text-coffee-brown">
+                    Captured Revenue
+                  </span>
+                  <p className="font-display text-2xl font-semibold text-terracotta">
+                    ₹
+                    {(
+                      platformAnalytics.overview
+                        .total_captured_revenue_paise / 100
+                    ).toFixed(2)}
+                  </p>
+                  <p className="text-xs text-coffee-brown">
+                    {platformAnalytics.overview.active_subscriptions} active
+                    passes
+                  </p>
+                </Card>
+              </div>
+
+              <div className="grid gap-6 md:grid-cols-2">
+                <Card className="space-y-4">
+                  <h2 className="font-display text-xl font-semibold text-deep-jamun border-b border-sandstone pb-2.5">
+                    Top Cities
+                  </h2>
+                  {platformAnalytics.top_cities.length === 0 ? (
+                    <p className="text-xs text-coffee-brown">No city data yet.</p>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {platformAnalytics.top_cities.map((c) => {
+                        const maxCity = Math.max(
+                          1,
+                          platformAnalytics.top_cities[0].user_count
+                        );
+                        const pct = Math.round((c.user_count / maxCity) * 100);
+                        return (
+                          <div key={c.city} className="space-y-1 text-xs">
+                            <div className="flex justify-between font-medium text-deep-jamun">
+                              <span>{c.city}</span>
+                              <span>{c.user_count} members</span>
+                            </div>
+                            <div className="h-2 w-full rounded-full bg-old-paper overflow-hidden">
+                              <div
+                                className="h-full rounded-full bg-terracotta"
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </Card>
+
+                <Card className="space-y-4">
+                  <h2 className="font-display text-xl font-semibold text-deep-jamun border-b border-sandstone pb-2.5">
+                    Top Preferred Languages
+                  </h2>
+                  {platformAnalytics.top_languages.length === 0 ? (
+                    <p className="text-xs text-coffee-brown">
+                      No language data yet.
+                    </p>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {platformAnalytics.top_languages.map((l) => {
+                        const maxLang = Math.max(
+                          1,
+                          platformAnalytics.top_languages[0].user_count
+                        );
+                        const pct = Math.round((l.user_count / maxLang) * 100);
+                        return (
+                          <div key={l.language} className="space-y-1 text-xs">
+                            <div className="flex justify-between font-medium text-deep-jamun">
+                              <span>{l.language}</span>
+                              <span>{l.user_count} members</span>
+                            </div>
+                            <div className="h-2 w-full rounded-full bg-old-paper overflow-hidden">
+                              <div
+                                className="h-full rounded-full bg-sage-olive"
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </Card>
+              </div>
+
+              <div className="grid gap-6 md:grid-cols-2">
+                <Card className="space-y-3">
+                  <h2 className="font-display text-xl font-semibold text-deep-jamun border-b border-sandstone pb-2.5">
+                    Help Request Funnel
+                  </h2>
+                  <div className="grid grid-cols-2 gap-3 text-xs">
+                    <div className="rounded-lg border border-sandstone bg-old-paper/60 p-3">
+                      <p className="text-coffee-brown">Total Sent</p>
+                      <p className="font-display text-xl font-semibold text-deep-jamun mt-0.5">
+                        {platformAnalytics.help_request_funnel.total_sent}
+                      </p>
+                    </div>
+                    <div className="rounded-lg border border-sandstone bg-old-paper/60 p-3">
+                      <p className="text-coffee-brown">Accepted (Chat Opened)</p>
+                      <p className="font-display text-xl font-semibold text-sage-olive mt-0.5">
+                        {platformAnalytics.help_request_funnel.accepted}
+                      </p>
+                    </div>
+                    <div className="rounded-lg border border-sandstone bg-old-paper/60 p-3">
+                      <p className="text-coffee-brown">Pending Review</p>
+                      <p className="font-display text-xl font-semibold text-deep-jamun mt-0.5">
+                        {platformAnalytics.help_request_funnel.pending}
+                      </p>
+                    </div>
+                    <div className="rounded-lg border border-sandstone bg-old-paper/60 p-3">
+                      <p className="text-coffee-brown">Declined</p>
+                      <p className="font-display text-xl font-semibold text-terracotta mt-0.5">
+                        {platformAnalytics.help_request_funnel.rejected}
+                      </p>
+                    </div>
+                  </div>
+                </Card>
+
+                <Card className="space-y-3">
+                  <h2 className="font-display text-xl font-semibold text-deep-jamun border-b border-sandstone pb-2.5">
+                    Safety Reports by Category
+                  </h2>
+                  {platformAnalytics.safety_metrics.by_category.length === 0 ? (
+                    <p className="text-xs text-coffee-brown">
+                      No safety reports filed across the platform.
+                    </p>
+                  ) : (
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {platformAnalytics.safety_metrics.by_category.map(
+                        (cat) => (
+                          <Badge
+                            key={cat.category}
+                            tone="terracotta"
+                            className="capitalize py-1 px-3"
+                          >
+                            {cat.category.replace('_', ' ')}: {cat.count}
+                          </Badge>
+                        )
+                      )}
+                    </div>
+                  )}
+                </Card>
+              </div>
+            </>
           )}
         </div>
       )}

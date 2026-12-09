@@ -24,13 +24,13 @@ import NotificationsPage from './features/joiner/NotificationsPage';
 import SavedPostsPage from './features/joiner/SavedPostsPage';
 import ProfilePage from './features/joiner/ProfilePage';
 import SettingsPage from './features/joiner/SettingsPage';
-import ComingSoonPage from './features/joiner/ComingSoonPage';
 
 import CreatorOverviewPage from './features/creator/CreatorOverviewPage';
 import CreateCommunityPage from './features/creator/CreateCommunityPage';
 import ManageCommunityPage from './features/creator/ManageCommunityPage';
 import CreatorDiscussionsPage from './features/creator/CreatorDiscussionsPage';
 import CreatorReportsPage from './features/creator/CreatorReportsPage';
+import CreatorAnalyticsPage from './features/creator/CreatorAnalyticsPage';
 
 import SubscriptionPage from './features/billing/SubscriptionPage';
 
@@ -99,16 +99,7 @@ export default function App() {
               />
               <Route path="discussions" element={<CreatorDiscussionsPage />} />
               <Route path="reports" element={<CreatorReportsPage />} />
-              <Route
-                path="analytics"
-                element={
-                  <ComingSoonPage
-                    title="Community Growth Analytics"
-                    phase="Coming in Phase 9"
-                    description="Track member growth, active contributors, and engagement trends with Pandas & NumPy."
-                  />
-                }
-              />
+              <Route path="analytics" element={<CreatorAnalyticsPage />} />
               <Route path="subscription" element={<SubscriptionPage />} />
             </Route>
 
