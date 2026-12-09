@@ -16,19 +16,21 @@ import {
   HandHelping,
   ShieldBan,
   Flag,
+  MessageSquare,
 } from 'lucide-react';
 import apiClient from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
+import { getMediaUrl } from '../../utils/media';
 import Card from '../../components/ui/Card';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
 import PostCard from '../../components/ui/PostCard';
-import ChatPanel from '../../components/ui/ChatPanel';
+import CommunityGroupChat from '../../components/chat/CommunityGroupChat';
 import ReportModal from '../../components/ui/ReportModal';
 
 const TABS = [
   { id: 'all', label: 'Overview & Feed', postType: null },
-  { id: 'chat', label: 'Community Chat', postType: null },
+  { id: 'chat', label: 'Group Chat & Members', postType: null },
   { id: 'discussion', label: 'Discussions', postType: 'discussion' },
   { id: 'question', label: 'Q&A', postType: 'question' },
   { id: 'announcement', label: 'Announcements', postType: 'announcement' },
@@ -46,7 +48,6 @@ export default function CommunityDetailPage() {
   const [posts, setPosts] = useState([]);
   const [members, setMembers] = useState([]);
   const [modLogs, setModLogs] = useState([]);
-  const [chatConversation, setChatConversation] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState({ type: '', text: '' });
@@ -82,10 +83,7 @@ export default function CommunityDetailPage() {
         const canMod = role === 'owner' || role === 'moderator';
 
         if (tabId === 'chat') {
-          const chatRes = await apiClient.get(
-            `/communities/${communityId}/chat`
-          );
-          setChatConversation(chatRes.data);
+          // CommunityGroupChat handles its own chat room & group members loading
         } else if (tabId === 'members') {
           const memRes = await apiClient.get(
             `/communities/${communityId}/members`,
@@ -181,7 +179,7 @@ export default function CommunityDetailPage() {
       });
       setFeedback({
         type: 'success',
-        text: `Help request sent to ${helpTarget.full_name}. Once accepted, private chat will unlock in Messages.`,
+        text: `Private chat request sent to ${helpTarget.full_name}. Once accepted, private chat will unlock in Messages.`,
       });
       setHelpTarget(null);
       setHelpNote('');
@@ -191,7 +189,7 @@ export default function CommunityDetailPage() {
         type: 'error',
         text: Array.isArray(detail)
           ? detail[0]?.msg
-          : detail || 'Could not send help request.',
+          : detail || 'Could not send private chat request.',
       });
     } finally {
       setSendingHelp(false);
@@ -201,7 +199,7 @@ export default function CommunityDetailPage() {
   const handleBlockMember = async (targetUserId, targetName) => {
     if (
       !window.confirm(
-        `Block ${targetName}? They will not be able to send you help requests or private messages.`
+        `Block ${targetName}? They will not be able to send you private chat requests or messages.`
       )
     ) {
       return;
@@ -276,6 +274,7 @@ export default function CommunityDetailPage() {
   }
 
   const isPostTab = !['chat', 'members', 'rules'].includes(activeTab);
+  const coverUrl = getMediaUrl(community.image_url);
 
   return (
     <div className="space-y-6">
@@ -287,83 +286,106 @@ export default function CommunityDetailPage() {
         Back to Directory
       </Link>
 
-      {/* Community Header Banner */}
-      <Card className="space-y-4">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge tone="terracotta">
-                <MapPin className="h-3 w-3" />
-                {community.city}
-              </Badge>
-              <Badge tone="sage">
-                <Languages className="h-3 w-3" />
-                {community.primary_language}
-              </Badge>
-              <Badge tone="sandstone">{community.category}</Badge>
-              <Badge tone="haldi" className="capitalize">
-                {community.visibility}
-              </Badge>
-            </div>
-
-            <h1 className="font-display text-3xl font-semibold text-deep-jamun">
-              {community.name}
-            </h1>
-
-            <p className="text-sm text-coffee-brown max-w-2xl leading-relaxed">
-              {community.description}
-            </p>
-
-            <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-coffee-brown">
-              <span className="flex items-center gap-1.5 font-medium text-deep-jamun">
-                <Users className="h-4 w-4 text-terracotta" />
-                {community.active_member_count} members
-              </span>
-              <span>•</span>
-              <span>Led by {community.owner_name}</span>
-              {currentRole && (
-                <>
-                  <span>•</span>
-                  <span className="font-semibold text-sage-olive capitalize">
-                    Your Role: {currentRole}
-                  </span>
-                </>
-              )}
-            </div>
+      {/* Community Header Banner with Cover Photo */}
+      <Card padding="p-0" className="overflow-hidden">
+        {coverUrl && (
+          <div className="h-44 sm:h-52 w-full bg-deep-jamun overflow-hidden border-b border-sandstone">
+            <img
+              src={coverUrl}
+              alt={community.name}
+              className="h-full w-full object-cover"
+            />
           </div>
+        )}
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            {isOwner && (
-              <Link to={`/creator/communities/${community.id}`}>
-                <Button variant="secondary" className="text-xs py-2 px-3.5">
-                  <Settings className="h-3.5 w-3.5" />
-                  Creator Settings
+        <div className="p-6 space-y-4">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge tone="terracotta">
+                  <MapPin className="h-3 w-3" />
+                  {community.city}
+                </Badge>
+                <Badge tone="sage">
+                  <Languages className="h-3 w-3" />
+                  {community.primary_language}
+                </Badge>
+                <Badge tone="sandstone">{community.category}</Badge>
+                <Badge tone="haldi" className="capitalize">
+                  {community.visibility}
+                </Badge>
+              </div>
+
+              <h1 className="font-display text-3xl font-semibold text-deep-jamun">
+                {community.name}
+              </h1>
+
+              <p className="text-sm text-coffee-brown max-w-2xl leading-relaxed">
+                {community.description}
+              </p>
+
+              <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-coffee-brown">
+                <span className="flex items-center gap-1.5 font-medium text-deep-jamun">
+                  <Users className="h-4 w-4 text-terracotta" />
+                  {community.active_member_count} members
+                </span>
+                <span>•</span>
+                <span>Led by {community.owner_name}</span>
+                {currentRole && (
+                  <>
+                    <span>•</span>
+                    <span className="font-semibold text-sage-olive capitalize">
+                      Your Role: {currentRole}
+                    </span>
+                  </>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              {isOwner && (
+                <Link to={`/creator/communities/${community.id}`}>
+                  <Button variant="secondary" className="text-xs py-2 px-3.5">
+                    <Settings className="h-3.5 w-3.5" />
+                    Creator Studio
+                  </Button>
+                </Link>
+              )}
+
+              {isParticipant && (
+                <Button
+                  variant={activeTab === 'chat' ? 'sage' : 'outline'}
+                  className="text-xs py-2 px-3.5"
+                  onClick={() => setActiveTab('chat')}
+                >
+                  <MessageSquare className="h-3.5 w-3.5" />
+                  Group Chat
                 </Button>
-              </Link>
-            )}
+              )}
 
-            {isParticipant ? (
-              <Button
-                variant="primary"
-                className="text-xs py-2 px-4"
-                onClick={() => setShowComposer((prev) => !prev)}
-              >
-                <PlusCircle className="h-4 w-4" />
-                {showComposer ? 'Close Composer' : 'New Post'}
-              </Button>
-            ) : (
-              community.is_current_user_eligible && (
+              {isParticipant ? (
                 <Button
                   variant="primary"
                   className="text-xs py-2 px-4"
-                  onClick={handleJoin}
+                  onClick={() => setShowComposer((prev) => !prev)}
                 >
-                  {community.visibility === 'private'
-                    ? 'Request to Join'
-                    : 'Join Community'}
+                  <PlusCircle className="h-4 w-4" />
+                  {showComposer ? 'Close Composer' : 'New Post'}
                 </Button>
-              )
-            )}
+              ) : (
+                community.is_current_user_eligible && (
+                  <Button
+                    variant="primary"
+                    className="text-xs py-2 px-4"
+                    onClick={handleJoin}
+                  >
+                    {community.visibility === 'private'
+                      ? 'Request to Join'
+                      : 'Join Community'}
+                  </Button>
+                )
+              )}
+            </div>
           </div>
         </div>
       </Card>
@@ -478,7 +500,7 @@ export default function CommunityDetailPage() {
         ))}
       </div>
 
-      {/* TAB CONTENT: COMMUNITY GROUP CHAT */}
+      {/* TAB CONTENT: WHATSAPP-STYLE GROUP CHAT & MEMBERS */}
       {activeTab === 'chat' && (
         <div>
           {!isParticipant ? (
@@ -487,8 +509,8 @@ export default function CommunityDetailPage() {
                 Members-Only Group Chat
               </h3>
               <p className="text-sm text-coffee-brown max-w-md mx-auto">
-                Join this community to chat in real time with fellow members and
-                the community creator.
+                Join this community to chat in real time with fellow members, view
+                all group members, and send private chat requests.
               </p>
               {community.is_current_user_eligible && (
                 <Button variant="primary" onClick={handleJoin}>
@@ -498,15 +520,8 @@ export default function CommunityDetailPage() {
                 </Button>
               )}
             </Card>
-          ) : chatConversation ? (
-            <ChatPanel
-              conversationId={chatConversation.id}
-              title={`${community.name} — Group Chat`}
-              subtitle={`Open to all active members & creator • ${community.city}`}
-              canModerate={isModOrOwner}
-            />
           ) : (
-            <div className="h-64 rounded-xl border border-sandstone bg-surface/60 animate-pulse" />
+            <CommunityGroupChat community={community} />
           )}
         </div>
       )}
@@ -580,11 +595,11 @@ export default function CommunityDetailPage() {
           {helpTarget && (
             <Card className="space-y-3 border-terracotta">
               <h3 className="font-display text-lg font-semibold text-deep-jamun">
-                Send Help Request to {helpTarget.full_name}
+                Send Private Chat Request to {helpTarget.full_name}
               </h3>
               <p className="text-xs text-coffee-brown">
-                Explain briefly what kind of local guidance or help you are
-                looking for. Private 1-on-1 chat unlocks only if they accept.
+                Explain briefly why you would like to connect. Private 1-on-1 chat
+                unlocks only if they accept.
               </p>
               <form onSubmit={handleSendHelpRequest} className="space-y-3">
                 <textarea
@@ -604,7 +619,7 @@ export default function CommunityDetailPage() {
                     className="py-2 px-4 text-xs"
                     disabled={sendingHelp}
                   >
-                    {sendingHelp ? 'Sending...' : 'Send Help Request'}
+                    {sendingHelp ? 'Sending...' : 'Send Request'}
                   </Button>
                   <Button
                     type="button"
@@ -629,7 +644,7 @@ export default function CommunityDetailPage() {
                   Community Members &amp; Moderators
                 </h2>
                 <p className="text-xs text-coffee-brown">
-                  Connect respectfully via Help Requests or manage circle roles.
+                  Connect respectfully with group members via private chat requests.
                 </p>
               </div>
               <Badge tone="sage">{community.active_member_count} Total</Badge>
@@ -651,19 +666,21 @@ export default function CommunityDetailPage() {
 
               {user?.id !== community.owner_id && (
                 <div className="flex items-center gap-2">
-                  <Button
-                    variant="outline"
-                    className="py-1.5 px-3 text-xs"
-                    onClick={() =>
-                      setHelpTarget({
-                        user_id: community.owner_id,
-                        full_name: community.owner_name,
-                      })
-                    }
-                  >
-                    <HandHelping className="h-3.5 w-3.5 text-terracotta" />
-                    Ask for Help
-                  </Button>
+                  {isParticipant && (
+                    <Button
+                      variant="outline"
+                      className="py-1.5 px-3 text-xs"
+                      onClick={() =>
+                        setHelpTarget({
+                          user_id: community.owner_id,
+                          full_name: community.owner_name,
+                        })
+                      }
+                    >
+                      <HandHelping className="h-3.5 w-3.5 text-terracotta" />
+                      Private Chat Request
+                    </Button>
+                  )}
                   <Button
                     variant="ghost"
                     className="py-1.5 px-2.5 text-xs"
@@ -730,19 +747,21 @@ export default function CommunityDetailPage() {
 
                       {!isSelf && (
                         <div className="flex flex-wrap items-center gap-2">
-                          <Button
-                            variant="outline"
-                            className="py-1.5 px-3 text-xs"
-                            onClick={() =>
-                              setHelpTarget({
-                                user_id: m.user_id,
-                                full_name: m.full_name,
-                              })
-                            }
-                          >
-                            <HandHelping className="h-3.5 w-3.5 text-terracotta" />
-                            Ask for Help
-                          </Button>
+                          {isParticipant && (
+                            <Button
+                              variant="outline"
+                              className="py-1.5 px-3 text-xs"
+                              onClick={() =>
+                                setHelpTarget({
+                                  user_id: m.user_id,
+                                  full_name: m.full_name,
+                                })
+                              }
+                            >
+                              <HandHelping className="h-3.5 w-3.5 text-terracotta" />
+                              Private Chat Request
+                            </Button>
+                          )}
 
                           <Button
                             variant="ghost"

@@ -102,15 +102,31 @@ export default function SubscriptionPage() {
       description: orderData.plan_name,
       prefill: payload.prefill || {},
       theme: { color: '#B96D50' },
-      handler: async () => {
+      handler: async (response) => {
         setFeedback({
           type: 'success',
-          text: 'Payment submitted! Syncing your subscription and capacity slots...',
+          text: 'Verifying your Razorpay payment signature...',
         });
-        // Give the webhook a brief moment to settle, then refresh state
-        setTimeout(async () => {
+        try {
+          await apiClient.post('/billing/razorpay/verify', {
+            razorpay_payment_id: response.razorpay_payment_id,
+            razorpay_signature: response.razorpay_signature,
+            razorpay_order_id: response.razorpay_order_id || null,
+            razorpay_subscription_id: response.razorpay_subscription_id || null,
+          });
+          setFeedback({
+            type: 'success',
+            text: 'Payment verified! Your subscription is active and your extra community slots are unlocked.',
+          });
           await Promise.all([loadBillingData(), refreshUser()]);
-        }, 1500);
+        } catch (err) {
+          setFeedback({
+            type: 'error',
+            text:
+              err.response?.data?.detail ||
+              'Payment completed, but verification failed. Please refresh or contact support.',
+          });
+        }
       },
       modal: {
         ondismiss: () => {

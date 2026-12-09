@@ -13,6 +13,7 @@ import {
   Menu,
   X,
   ArrowLeftRight,
+  
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
@@ -24,6 +25,7 @@ const CREATOR_NAV_ITEMS = [
   { to: '/creator/reports', label: 'Reports', icon: ShieldAlert },
   { to: '/creator/analytics', label: 'Analytics', icon: BarChart3 },
   { to: '/creator/subscription', label: 'Subscription', icon: CreditCard },
+  
 ];
 
 export default function CreatorLayout() {

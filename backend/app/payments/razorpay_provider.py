@@ -161,6 +161,36 @@ class RazorpayPaymentProvider(BasePaymentProvider):
         expected = self.sign_payload(raw_body)
         return hmac.compare_digest(expected, signature.strip())
 
+    def verify_checkout_order_signature(
+        self,
+        razorpay_order_id: str,
+        razorpay_payment_id: str,
+        razorpay_signature: str,
+    ) -> bool:
+        """Verifies Razorpay Checkout one-time order signature using KEY_SECRET."""
+        if not self.key_secret or not razorpay_signature:
+            return False
+        message = f"{razorpay_order_id}|{razorpay_payment_id}".encode("utf-8")
+        expected = hmac.new(
+            self.key_secret.encode("utf-8"), message, hashlib.sha256
+        ).hexdigest()
+        return hmac.compare_digest(expected, razorpay_signature.strip())
+
+    def verify_checkout_subscription_signature(
+        self,
+        razorpay_subscription_id: str,
+        razorpay_payment_id: str,
+        razorpay_signature: str,
+    ) -> bool:
+        """Verifies Razorpay Checkout recurring subscription signature using KEY_SECRET."""
+        if not self.key_secret or not razorpay_signature:
+            return False
+        message = f"{razorpay_payment_id}|{razorpay_subscription_id}".encode("utf-8")
+        expected = hmac.new(
+            self.key_secret.encode("utf-8"), message, hashlib.sha256
+        ).hexdigest()
+        return hmac.compare_digest(expected, razorpay_signature.strip())
+
     def parse_webhook_event(
         self, payload: dict, headers: dict | None = None
     ) -> NormalizedWebhookEvent:

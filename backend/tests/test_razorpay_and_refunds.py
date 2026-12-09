@@ -148,3 +148,70 @@ def test_platform_owner_refund_revokes_bonus_slots(client, db_session):
     after = client.get("/api/v1/billing/me", headers=user_h).json()
     assert after["max_created_communities"] == 4
     assert after["invoices"][0]["status"] == "refunded"
+
+def test_razorpay_checkout_instant_signature_verification(client, db_session, monkeypatch):
+    import hashlib
+    import hmac
+    from app.core.config import settings
+    from app.models.billing import Payment
+
+    monkeypatch.setattr(settings, "RAZORPAY_KEY_ID", "rzp_test_key123")
+    monkeypatch.setattr(settings, "RAZORPAY_KEY_SECRET", "rzp_test_secret456")
+
+    user_id, user_h = _create_verified_user(client, "rzpverify@example.com")
+    plan = db_session.query(Plan).filter(Plan.code == "joiner_plus_monthly").first()
+    plan.price_paise = 9900
+
+    sub = Subscription(
+        user_id=user_id,
+        plan_id=plan.id,
+        status="pending",
+        provider="razorpay",
+    )
+    db_session.add(sub)
+    db_session.flush()
+
+    pay = Payment(
+        user_id=user_id,
+        subscription_id=sub.id,
+        plan_id=plan.id,
+        provider="razorpay",
+        provider_order_id="order_RzpLive999",
+        amount_paise=9900,
+        currency="INR",
+        status="created",
+    )
+    db_session.add(pay)
+    db_session.commit()
+
+    # Forged signature -> 401
+    forged = client.post(
+        "/api/v1/billing/razorpay/verify",
+        headers=user_h,
+        json={
+            "razorpay_order_id": "order_RzpLive999",
+            "razorpay_payment_id": "pay_RzpLive888",
+            "razorpay_signature": "forged_signature_123456",
+        },
+    )
+    assert forged.status_code == 401
+
+    # Valid HMAC-SHA256 checkout signature -> 200 and +6 joiner slots (12 total)
+    valid_sig = hmac.new(
+        b"rzp_test_secret456",
+        b"order_RzpLive999|pay_RzpLive888",
+        hashlib.sha256,
+    ).hexdigest()
+
+    verified = client.post(
+        "/api/v1/billing/razorpay/verify",
+        headers=user_h,
+        json={
+            "razorpay_order_id": "order_RzpLive999",
+            "razorpay_payment_id": "pay_RzpLive888",
+            "razorpay_signature": valid_sig,
+        },
+    )
+    assert verified.status_code == 200
+    assert verified.json()["max_joined_communities"] == 12
+    assert len(verified.json()["invoices"]) == 1

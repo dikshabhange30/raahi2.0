@@ -63,6 +63,12 @@ class CheckoutOrderOut(BaseModel):
     currency: str
     checkout_payload: dict
 
+class RazorpayVerifyPaymentRequest(BaseModel):
+    razorpay_payment_id: str = Field(..., min_length=5, max_length=150)
+    razorpay_signature: str = Field(..., min_length=10, max_length=256)
+    razorpay_order_id: str | None = Field(default=None, max_length=150)
+    razorpay_subscription_id: str | None = Field(default=None, max_length=150)
+
 
 class DevWebhookSimulateRequest(BaseModel):
     provider_order_id: str

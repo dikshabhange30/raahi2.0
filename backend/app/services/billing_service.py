@@ -5,6 +5,8 @@ from datetime import datetime, timedelta, timezone
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session, joinedload
 
+from app.payments.razorpay_provider import RazorpayPaymentProvider
+
 from app.core.config import settings
 from app.models.user import User, UserEntitlement
 from app.models.billing import (
@@ -24,6 +26,7 @@ from app.schemas.billing import (
     PaymentOut,
     InvoiceOut,
     BillingSummaryOut,
+    RazorpayVerifyPaymentRequest,
 )
 from app.services.communication_service import create_notification
 from app.services.safety_service import write_audit_log
@@ -484,6 +487,162 @@ def process_payment_webhook(
         db.commit()
 
     return {"status": "processed", "event_id": event.event_id}
+
+def verify_razorpay_checkout_payment(
+    db: Session,
+    user: User,
+    payload: RazorpayVerifyPaymentRequest,
+) -> BillingSummaryOut:
+    """
+    Cryptographically verifies the Razorpay Checkout callback signature using
+    RAZORPAY_KEY_SECRET and immediately activates the subscription & invoice.
+    Idempotent so subsequent Razorpay webhooks will never double-activate.
+    """
+    provider = RazorpayPaymentProvider()
+    now = utc_now()
+
+    if payload.razorpay_order_id:
+        is_valid = provider.verify_checkout_order_signature(
+            razorpay_order_id=payload.razorpay_order_id,
+            razorpay_payment_id=payload.razorpay_payment_id,
+            razorpay_signature=payload.razorpay_signature,
+        )
+        if not is_valid:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid Razorpay payment signature.",
+            )
+
+        payment = (
+            db.query(Payment)
+            .options(joinedload(Payment.plan), joinedload(Payment.subscription))
+            .filter(
+                Payment.provider_order_id == payload.razorpay_order_id,
+                Payment.user_id == user.id,
+            )
+            .first()
+        )
+        if not payment:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Matching payment order not found for your account.",
+            )
+
+        if payment.status != "captured":
+            payment.status = "captured"
+            payment.provider_payment_id = payload.razorpay_payment_id
+            sub = payment.subscription
+            plan = payment.plan
+            if sub and plan:
+                days = 365 if plan.billing_interval == "yearly" else 30
+                sub.status = "active"
+                sub.current_period_start = now
+                sub.current_period_end = now + timedelta(days=days)
+                sub.cancel_at_period_end = False
+
+            _ensure_invoice(db, payment, sub, plan)
+            db.flush()
+            recalculate_user_entitlements(db, user.id)
+            create_notification(
+                db,
+                user_id=user.id,
+                notification_type="subscription_activated",
+                title=f"Subscription Activated: {plan.name if plan else 'Raahi Pass'}",
+                body="Your Razorpay payment was verified and your extra community slots are now active.",
+                link_url="/creator/subscription",
+            )
+            db.commit()
+
+        return get_user_billing_summary(db, user)
+
+    if payload.razorpay_subscription_id:
+        is_valid = provider.verify_checkout_subscription_signature(
+            razorpay_subscription_id=payload.razorpay_subscription_id,
+            razorpay_payment_id=payload.razorpay_payment_id,
+            razorpay_signature=payload.razorpay_signature,
+        )
+        if not is_valid:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid Razorpay subscription signature.",
+            )
+
+        sub = (
+            db.query(Subscription)
+            .options(joinedload(Subscription.plan))
+            .filter(
+                Subscription.provider_subscription_id
+                == payload.razorpay_subscription_id,
+                Subscription.user_id == user.id,
+            )
+            .first()
+        )
+        if not sub:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Matching subscription not found for your account.",
+            )
+
+        already_recorded = (
+            db.query(Payment)
+            .filter(
+                Payment.provider_payment_id == payload.razorpay_payment_id,
+                Payment.status == "captured",
+            )
+            .first()
+        )
+        if not already_recorded:
+            plan = sub.plan
+            days = 365 if (plan and plan.billing_interval == "yearly") else 30
+            sub.status = "active"
+            sub.current_period_start = now
+            sub.current_period_end = now + timedelta(days=days)
+            sub.cancel_at_period_end = False
+
+            payment = (
+                db.query(Payment)
+                .filter(
+                    Payment.subscription_id == sub.id,
+                    Payment.status == "created",
+                )
+                .first()
+            )
+            if payment:
+                payment.status = "captured"
+                payment.provider_payment_id = payload.razorpay_payment_id
+            else:
+                payment = Payment(
+                    user_id=user.id,
+                    subscription_id=sub.id,
+                    plan_id=sub.plan_id,
+                    provider="razorpay",
+                    provider_payment_id=payload.razorpay_payment_id,
+                    amount_paise=plan.price_paise if plan else None,
+                    currency=plan.currency if plan else "INR",
+                    status="captured",
+                )
+                db.add(payment)
+                db.flush()
+
+            _ensure_invoice(db, payment, sub, plan)
+            db.flush()
+            recalculate_user_entitlements(db, user.id)
+            create_notification(
+                db,
+                user_id=user.id,
+                notification_type="subscription_activated",
+                title=f"Auto-Renewing Pass Active: {plan.name if plan else 'Raahi Pass'}",
+                body="Your Razorpay subscription is verified and your extra community slots are active.",
+                link_url="/creator/subscription",
+            )
+            db.commit()
+
+        return get_user_billing_summary(db, user)
+
+    raise HTTPException(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        detail="Either razorpay_order_id or razorpay_subscription_id is required.",
+    )
 
 
 def cancel_subscription(

@@ -10,6 +10,7 @@ import {
   Bell,
   Bookmark,
   User,
+  CreditCard,
   Settings,
   LogOut,
   Menu,
@@ -32,6 +33,7 @@ const NAV_ITEMS = [
   { to: '/app/notifications', label: 'Notifications', icon: Bell, showBadge: true },
   { to: '/app/saved', label: 'Saved Posts', icon: Bookmark },
   { to: '/app/profile', label: 'Profile', icon: User },
+  { to: '/app/subscription', label: 'Subscriptions', icon: CreditCard },
   { to: '/app/settings', label: 'Settings', icon: Settings },
 ];
 

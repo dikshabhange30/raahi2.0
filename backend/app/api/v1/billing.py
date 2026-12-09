@@ -24,6 +24,7 @@ from app.schemas.billing import (
     SubscriptionOut,
     PaymentOut,
     BillingSummaryOut,
+    RazorpayVerifyPaymentRequest,
 )
 from app.services import billing_service
 
@@ -55,6 +56,16 @@ def start_checkout(
 ):
     return billing_service.create_checkout_order(
         db, current_user, payload.plan_id
+    )
+
+@router.post("/billing/razorpay/verify", response_model=BillingSummaryOut)
+def verify_razorpay_payment(
+    payload: RazorpayVerifyPaymentRequest,
+    current_user: User = Depends(get_current_verified_user),
+    db: Session = Depends(get_db),
+):
+    return billing_service.verify_razorpay_checkout_payment(
+        db, current_user, payload
     )
 
 
