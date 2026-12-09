@@ -62,6 +62,52 @@ def is_blocked_between(
     return exists is not None
 
 
+def _get_user_active_community_ids(
+    db: Session, user_id: uuid.UUID
+) -> set[uuid.UUID]:
+    owned = (
+        db.query(Community.id)
+        .filter(Community.owner_id == user_id, Community.status == "active")
+        .all()
+    )
+    joined = (
+        db.query(CommunityMember.community_id)
+        .join(Community, Community.id == CommunityMember.community_id)
+        .filter(
+            CommunityMember.user_id == user_id,
+            CommunityMember.status == "active",
+            Community.status == "active",
+        )
+        .all()
+    )
+    return {r[0] for r in owned} | {r[0] for r in joined}
+
+
+def _users_share_active_community(
+    db: Session,
+    user_a: uuid.UUID,
+    user_b: uuid.UUID,
+    community_id: uuid.UUID | None = None,
+) -> bool:
+    if community_id is not None:
+        comm = (
+            db.query(Community)
+            .filter(Community.id == community_id, Community.status == "active")
+            .first()
+        )
+        if not comm:
+            return False
+        role_a = get_user_community_role(db, comm, user_a)
+        role_b = get_user_community_role(db, comm, user_b)
+        return role_a is not None and role_b is not None
+
+    comms_a = _get_user_active_community_ids(db, user_a)
+    if not comms_a:
+        return False
+    comms_b = _get_user_active_community_ids(db, user_b)
+    return bool(comms_a & comms_b)
+
+
 def create_notification(
     db: Session,
     user_id: uuid.UUID,
@@ -111,7 +157,6 @@ def block_user(db: Session, blocker: User, target_user_id: uuid.UUID) -> None:
     if not existing:
         db.add(Block(blocker_id=blocker.id, blocked_id=target_user_id))
 
-    # Automatically cancel any pending help requests between the two users
     now = utc_now()
     db.query(HelpRequest).filter(
         HelpRequest.status == "pending",
@@ -170,7 +215,129 @@ def list_blocked_users(db: Session, user: User) -> list[BlockUserOut]:
     ]
 
 
-# ---------------- HELP REQUESTS ---------------- #
+# ---------------- GROUP MEMBERS DIRECTORY (FOR CHAT & PRIVATE REQUESTS) ---------------- #
+
+
+def list_group_members_for_chat(
+    db: Session, community: Community, viewer: User
+) -> list[dict]:
+    """
+    Returns all active members of `community` (Creator + active members)
+    along with `viewer`'s private-chat connection status with each person.
+    Accessible to the Creator and any active member of the group.
+    """
+    viewer_role = get_user_community_role(db, community, viewer.id)
+    if viewer_role is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only active members and the community creator can view group members.",
+        )
+
+    blocked_ids = _get_blocked_user_ids(db, viewer.id)
+
+    # Load all pending or accepted help requests involving `viewer`
+    rel_requests = (
+        db.query(HelpRequest)
+        .filter(
+            HelpRequest.status.in_(["pending", "accepted"]),
+            or_(
+                HelpRequest.sender_id == viewer.id,
+                HelpRequest.receiver_id == viewer.id,
+            ),
+        )
+        .order_by(HelpRequest.created_at.desc())
+        .all()
+    )
+
+    request_by_other: dict[uuid.UUID, HelpRequest] = {}
+    for req in rel_requests:
+        other_id = (
+            req.receiver_id if req.sender_id == viewer.id else req.sender_id
+        )
+        if other_id not in request_by_other:
+            request_by_other[other_id] = req
+
+    # Map accepted help requests -> direct conversation IDs
+    accepted_req_ids = [
+        r.id for r in request_by_other.values() if r.status == "accepted"
+    ]
+    conv_by_req_id: dict[uuid.UUID, uuid.UUID] = {}
+    if accepted_req_ids:
+        convs = (
+            db.query(Conversation.id, Conversation.help_request_id)
+            .filter(Conversation.help_request_id.in_(accepted_req_ids))
+            .all()
+        )
+        conv_by_req_id = {req_id: cid for cid, req_id in convs if req_id}
+
+    def _build_entry(
+        member_user: User, role_label: str
+    ) -> dict:
+        uid = member_user.id
+        prof = member_user.profile
+        conn_status = "none"
+        help_req_id = None
+        conv_id = None
+
+        if uid == viewer.id:
+            conn_status = "self"
+        elif uid in blocked_ids:
+            conn_status = "blocked"
+        elif uid in request_by_other:
+            req = request_by_other[uid]
+            help_req_id = req.id
+            if req.status == "accepted":
+                conn_status = "connected"
+                conv_id = conv_by_req_id.get(req.id)
+            elif req.sender_id == viewer.id:
+                conn_status = "pending_sent"
+            else:
+                conn_status = "pending_received"
+
+        return {
+            "user_id": uid,
+            "full_name": prof.full_name if prof else "Member",
+            "avatar_url": prof.avatar_url if prof else None,
+            "city": prof.city if prof else "",
+            "role": role_label,
+            "connection_status": conn_status,
+            "help_request_id": help_req_id,
+            "conversation_id": conv_id,
+        }
+
+    entries: list[dict] = []
+
+    # 1. Include Community Creator first
+    owner = (
+        db.query(User)
+        .options(joinedload(User.profile))
+        .filter(User.id == community.owner_id)
+        .first()
+    )
+    if owner:
+        entries.append(_build_entry(owner, "owner"))
+
+    # 2. Include all active joined members (moderators first, then members)
+    active_members = (
+        db.query(CommunityMember)
+        .options(joinedload(CommunityMember.user).joinedload(User.profile))
+        .filter(
+            CommunityMember.community_id == community.id,
+            CommunityMember.status == "active",
+        )
+        .order_by(CommunityMember.joined_at.asc())
+        .all()
+    )
+    active_members.sort(key=lambda m: 0 if m.role == "moderator" else 1)
+
+    for m in active_members:
+        if m.user and m.user_id != community.owner_id:
+            entries.append(_build_entry(m.user, m.role))
+
+    return entries
+
+
+# ---------------- HELP REQUESTS (PRIVATE CHAT REQUESTS) ---------------- #
 
 
 def serialize_help_request(
@@ -208,7 +375,7 @@ def send_help_request(
     if sender.id == payload.receiver_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="You cannot send a help request to yourself.",
+            detail="You cannot send a private chat request to yourself.",
         )
 
     receiver = (
@@ -226,10 +393,30 @@ def send_help_request(
     if is_blocked_between(db, sender.id, receiver.id):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Cannot send a help request due to user privacy/block settings.",
+            detail="Cannot send a private chat request due to user privacy/block settings.",
         )
 
-    # Prevent duplicate pending requests between the same pair
+    if payload.community_id:
+        comm = (
+            db.query(Community)
+            .filter(Community.id == payload.community_id)
+            .first()
+        )
+        if not comm:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Referenced community not found.",
+            )
+
+    # Strict group rule: private chat requests can ONLY be sent between members of the same group
+    if not _users_share_active_community(
+        db, sender.id, receiver.id, payload.community_id
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You can only send private chat requests to members of a community group you belong to.",
+        )
+
     pending_exists = (
         db.query(HelpRequest)
         .filter(
@@ -250,10 +437,9 @@ def send_help_request(
     if pending_exists:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="There is already a pending help request between you and this member.",
+            detail="There is already a pending private chat request between you and this member.",
         )
 
-    # Prevent opening duplicate 1-on-1 conversations if already connected
     accepted_exists = (
         db.query(HelpRequest)
         .filter(
@@ -274,20 +460,8 @@ def send_help_request(
     if accepted_exists:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="You already have an active conversation with this member.",
+            detail="You already have an active private chat with this member.",
         )
-
-    if payload.community_id:
-        comm = (
-            db.query(Community)
-            .filter(Community.id == payload.community_id)
-            .first()
-        )
-        if not comm:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Referenced community not found.",
-            )
 
     req = HelpRequest(
         sender_id=sender.id,
@@ -303,7 +477,7 @@ def send_help_request(
         db,
         user_id=receiver.id,
         notification_type="help_request_received",
-        title=f"New help request from {sender.profile.full_name}",
+        title=f"New private chat request from {sender.profile.full_name}",
         body=payload.message.strip()[:140],
         link_url="/app/help-requests",
     )
@@ -349,19 +523,19 @@ def respond_to_help_request(
     if not req:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Help request not found.",
+            detail="Private chat request not found.",
         )
 
     if req.receiver_id != receiver.id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only the recipient can accept or reject this help request.",
+            detail="Only the recipient can accept or reject this request.",
         )
 
     if req.status != "pending":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"This help request is already {req.status}.",
+            detail=f"This request is already {req.status}.",
         )
 
     if is_blocked_between(db, req.sender_id, receiver.id):
@@ -380,15 +554,14 @@ def respond_to_help_request(
             db,
             user_id=req.sender_id,
             notification_type="help_request_rejected",
-            title=f"{receiver.profile.full_name} declined your help request",
-            body="You can continue connecting through public community discussions.",
+            title=f"{receiver.profile.full_name} declined your private chat request",
+            body="You can continue connecting in the community group chat.",
             link_url="/app/help-requests",
         )
         db.commit()
         db.refresh(req)
         return req, None, notif
 
-    # Accept: unlock a 1-on-1 private conversation
     req.status = "accepted"
     conversation = Conversation(
         conversation_type="direct",
@@ -417,8 +590,8 @@ def respond_to_help_request(
         db,
         user_id=req.sender_id,
         notification_type="help_request_accepted",
-        title=f"{receiver.profile.full_name} accepted your help request",
-        body="Private chat is now unlocked. Say hello!",
+        title=f"{receiver.profile.full_name} accepted your private chat request",
+        body="Private 1-on-1 chat is now unlocked. Say hello!",
         link_url=f"/app/messages?conversation={conversation.id}",
     )
 
@@ -458,7 +631,6 @@ def get_or_create_community_conversation(
         db.add(conv)
         db.flush()
 
-    # Ensure current user has a participant row so unread counts work accurately
     part = (
         db.query(ConversationParticipant)
         .filter(
@@ -500,7 +672,6 @@ def _verify_conversation_access(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="You are not an active member of this community.",
             )
-        # Ensure participant row exists for unread tracking
         part = (
             db.query(ConversationParticipant)
             .filter(
@@ -518,7 +689,6 @@ def _verify_conversation_access(
             )
             db.flush()
     else:
-        # Strict 1-on-1 direct chat check: only the two participants can access
         participants = (
             db.query(ConversationParticipant)
             .filter(ConversationParticipant.conversation_id == conversation.id)
@@ -563,7 +733,6 @@ def _count_unread(
 def list_user_conversations(db: Session, user: User) -> list[ConversationOut]:
     results: list[ConversationOut] = []
 
-    # 1. Direct 1-on-1 conversations
     direct_parts = (
         db.query(ConversationParticipant)
         .options(
@@ -614,7 +783,7 @@ def list_user_conversations(db: Session, user: User) -> list[ConversationOut]:
                 id=conv.id,
                 conversation_type="direct",
                 title=other_name,
-                subtitle=f"Direct Help Chat • {other_city}" if other_city else "Direct Help Chat",
+                subtitle=f"Direct Chat • {other_city}" if other_city else "Direct Chat",
                 other_user_id=other_part.user_id if other_part else None,
                 unread_count=_count_unread(db, conv.id, user.id),
                 last_message_preview=preview,
@@ -622,7 +791,6 @@ def list_user_conversations(db: Session, user: User) -> list[ConversationOut]:
             )
         )
 
-    # 2. Community group chats for communities user owns or actively joined
     owned_comms = (
         db.query(Community)
         .filter(Community.owner_id == user.id, Community.status == "active")
@@ -748,7 +916,6 @@ def list_conversation_messages(
             .first()
         )
 
-    # Mark conversation as read for this user
     part = (
         db.query(ConversationParticipant)
         .filter(
@@ -806,7 +973,6 @@ def send_chat_message(
     conv.last_message_at = now
     db.add(msg)
 
-    # Update sender's own read cursor
     sender_part = (
         db.query(ConversationParticipant)
         .filter(
@@ -849,7 +1015,6 @@ def send_chat_message(
 
     db.commit()
     db.refresh(msg)
-    # Reload sender profile
     msg = (
         db.query(Message)
         .options(joinedload(Message.sender).joinedload(User.profile))

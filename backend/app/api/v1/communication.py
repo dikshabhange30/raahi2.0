@@ -1,5 +1,6 @@
 import uuid
 import jwt
+from pydantic import BaseModel
 from fastapi import (
     APIRouter,
     Depends,
@@ -28,6 +29,17 @@ from app.schemas.communication import (
 from app.services import community_service, communication_service
 
 router = APIRouter(tags=["Communication, Chat & Notifications"])
+
+
+class GroupChatMemberOut(BaseModel):
+    user_id: uuid.UUID
+    full_name: str
+    avatar_url: str | None = None
+    city: str
+    role: str
+    connection_status: str
+    help_request_id: uuid.UUID | None = None
+    conversation_id: uuid.UUID | None = None
 
 
 # ---------------- BLOCKING ---------------- #
@@ -61,7 +73,7 @@ def get_blocked_users(
     return communication_service.list_blocked_users(db, current_user)
 
 
-# ---------------- HELP REQUESTS ---------------- #
+# ---------------- HELP REQUESTS (PRIVATE CHAT REQUESTS) ---------------- #
 
 
 @router.post(
@@ -89,7 +101,6 @@ async def send_help_request(
             },
         },
     )
-    # Reload relationships for clean response
     reqs = communication_service.list_help_requests(
         db, current_user, direction="outgoing"
     )
@@ -135,7 +146,7 @@ async def decide_help_request(
     return communication_service.serialize_help_request(db, req)
 
 
-# ---------------- CONVERSATIONS & MESSAGES ---------------- #
+# ---------------- CONVERSATIONS & GROUP CHAT ---------------- #
 
 
 @router.get("/conversations", response_model=list[ConversationOut])
@@ -167,6 +178,21 @@ def get_community_chat_room(
         community_id=community.id,
         unread_count=0,
         last_message_at=conv.last_message_at,
+    )
+
+
+@router.get(
+    "/communities/{community_id}/chat/members",
+    response_model=list[GroupChatMemberOut],
+)
+def get_community_chat_members(
+    community_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    community = community_service.get_community_by_id(db, community_id)
+    return communication_service.list_group_members_for_chat(
+        db, community, current_user
     )
 
 
@@ -267,7 +293,6 @@ async def websocket_endpoint(
     websocket: WebSocket,
     token: str = Query(...),
 ):
-    # Authenticate user from JWT query parameter before accepting connection
     db = SessionLocal()
     try:
         try:

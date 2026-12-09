@@ -7,6 +7,7 @@ import {
   Receipt,
   ShieldCheck,
   Clock,
+  RefreshCw,
   X,
 } from 'lucide-react';
 import apiClient from '../../api/client';
@@ -17,10 +18,33 @@ import Button from '../../components/ui/Button';
 
 function formatPrice(pricePaise, currency = 'INR') {
   if (pricePaise === null || pricePaise === undefined) {
-    return 'Pricing TBD (Sandbox)';
+    return 'Pricing TBD';
   }
   const amount = (pricePaise / 100).toFixed(pricePaise % 100 === 0 ? 0 : 2);
   return currency === 'INR' ? `₹${amount}` : `${currency} ${amount}`;
+}
+
+function loadRazorpayScript() {
+  return new Promise((resolve) => {
+    if (window.Razorpay) {
+      resolve(true);
+      return;
+    }
+    const existing = document.querySelector(
+      'script[src="https://checkout.razorpay.com/v1/checkout.js"]'
+    );
+    if (existing) {
+      existing.addEventListener('load', () => resolve(true));
+      existing.addEventListener('error', () => resolve(false));
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    script.async = true;
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
 }
 
 export default function SubscriptionPage() {
@@ -61,12 +85,73 @@ export default function SubscriptionPage() {
     loadBillingData();
   }, [loadBillingData]);
 
+  const openRazorpayCheckout = async (orderData) => {
+    const loaded = await loadRazorpayScript();
+    if (!loaded || !window.Razorpay) {
+      setFeedback({
+        type: 'error',
+        text: 'Could not load Razorpay Checkout SDK. Please check your internet connection.',
+      });
+      return;
+    }
+
+    const payload = orderData.checkout_payload || {};
+    const options = {
+      key: payload.key_id,
+      name: 'Raahi',
+      description: orderData.plan_name,
+      prefill: payload.prefill || {},
+      theme: { color: '#B96D50' },
+      handler: async () => {
+        setFeedback({
+          type: 'success',
+          text: 'Payment submitted! Syncing your subscription and capacity slots...',
+        });
+        // Give the webhook a brief moment to settle, then refresh state
+        setTimeout(async () => {
+          await Promise.all([loadBillingData(), refreshUser()]);
+        }, 1500);
+      },
+      modal: {
+        ondismiss: () => {
+          setFeedback({
+            type: 'error',
+            text: 'Checkout window closed before payment completion.',
+          });
+        },
+      },
+    };
+
+    if (orderData.checkout_mode === 'subscription' && orderData.provider_subscription_id) {
+      options.subscription_id = orderData.provider_subscription_id;
+    } else {
+      options.order_id = orderData.provider_order_id;
+      options.amount = orderData.amount_paise;
+      options.currency = orderData.currency || 'INR';
+    }
+
+    const rzp = new window.Razorpay(options);
+    rzp.on('payment.failed', (resp) => {
+      setFeedback({
+        type: 'error',
+        text:
+          resp?.error?.description ||
+          'Razorpay reported a payment failure. Please try again.',
+      });
+    });
+    rzp.open();
+  };
+
   const handleStartCheckout = async (planId) => {
     setBusyPlanId(planId);
     setFeedback({ type: '', text: '' });
     try {
       const res = await apiClient.post('/billing/checkout', { plan_id: planId });
-      setActiveOrder(res.data);
+      if (res.data.provider === 'razorpay') {
+        await openRazorpayCheckout(res.data);
+      } else {
+        setActiveOrder(res.data);
+      }
     } catch (err) {
       setFeedback({
         type: 'error',
@@ -125,7 +210,7 @@ export default function SubscriptionPage() {
         type: 'success',
         text: immediateDevExpiry
           ? 'Subscription expired. Existing circles were preserved and capacity reverted to free limits.'
-          : 'Subscription marked to cancel at period end.',
+          : 'Auto-renewal cancelled. Your pass remains active until the end of the current billing period.',
       });
       await Promise.all([loadBillingData(), refreshUser()]);
     } catch (err) {
@@ -157,7 +242,7 @@ export default function SubscriptionPage() {
         </h1>
         <p className="text-sm text-coffee-brown mt-1">
           Expand your community creation slots or joining slots independently. If a
-          pass expires, your existing communities and memberships stay safe.
+          pass expires or is refunded, your existing communities and memberships stay safe.
         </p>
       </div>
 
@@ -226,7 +311,7 @@ export default function SubscriptionPage() {
           <h2 className="font-display text-2xl font-semibold text-deep-jamun">
             Available Capacity Passes
           </h2>
-          <Badge tone="sandstone">Provider-Independent Checkout</Badge>
+          <Badge tone="sandstone">INR Billing</Badge>
         </div>
 
         <div className="grid gap-6 md:grid-cols-3">
@@ -285,6 +370,12 @@ export default function SubscriptionPage() {
                       {plan.extra_joiner_slots} extra community joining slots
                     </p>
                   )}
+                  {plan.razorpay_plan_id && (
+                    <p className="flex items-center gap-1.5 text-sage-olive font-medium">
+                      <RefreshCw className="h-3.5 w-3.5" />
+                      Auto-renewing subscription
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -295,7 +386,7 @@ export default function SubscriptionPage() {
                 onClick={() => handleStartCheckout(plan.id)}
               >
                 <CreditCard className="h-3.5 w-3.5" />
-                {busyPlanId === plan.id ? 'Creating Order...' : 'Select Pass'}
+                {busyPlanId === plan.id ? 'Starting Checkout...' : 'Select Pass'}
               </Button>
             </Card>
           ))}
@@ -323,7 +414,7 @@ export default function SubscriptionPage() {
                       tone={
                         sub.status === 'active'
                           ? 'sage'
-                          : sub.status === 'expired'
+                          : sub.status === 'expired' || sub.status === 'cancelled'
                           ? 'sandstone'
                           : 'haldi'
                       }
@@ -331,6 +422,9 @@ export default function SubscriptionPage() {
                     >
                       {sub.status}
                     </Badge>
+                    {sub.provider_subscription_id && sub.status === 'active' && !sub.cancel_at_period_end && (
+                      <Badge tone="sage">Auto-renews</Badge>
+                    )}
                     {sub.cancel_at_period_end && sub.status === 'active' && (
                       <Badge tone="terracotta">Cancels at period end</Badge>
                     )}
@@ -354,16 +448,18 @@ export default function SubscriptionPage() {
                         className="py-1.5 px-3 text-xs"
                         onClick={() => handleCancelSubscription(sub.id, false)}
                       >
-                        Cancel Renewal
+                        Cancel Auto-Renewal
                       </Button>
                     )}
-                    <Button
-                      variant="ghost"
-                      className="py-1.5 px-3 text-xs text-terracotta-dark"
-                      onClick={() => handleCancelSubscription(sub.id, true)}
-                    >
-                      Dev: Simulate Expiry
-                    </Button>
+                    {sub.provider === 'mock' && (
+                      <Button
+                        variant="ghost"
+                        className="py-1.5 px-3 text-xs text-terracotta-dark"
+                        onClick={() => handleCancelSubscription(sub.id, true)}
+                      >
+                        Dev: Simulate Expiry
+                      </Button>
+                    )}
                   </div>
                 )}
               </div>
@@ -403,7 +499,10 @@ export default function SubscriptionPage() {
                       <p className="font-semibold text-deep-jamun">
                         {formatPrice(inv.amount_paise, inv.currency)}
                       </p>
-                      <Badge tone="sage" className="uppercase text-[10px]">
+                      <Badge
+                        tone={inv.status === 'refunded' ? 'terracotta' : 'sage'}
+                        className="uppercase text-[10px]"
+                      >
                         {inv.status}
                       </Badge>
                     </div>
@@ -417,7 +516,7 @@ export default function SubscriptionPage() {
             <div className="flex items-center gap-2 border-b border-sandstone pb-3">
               <CreditCard className="h-4 w-4 text-sage-olive" />
               <h2 className="font-display text-lg font-semibold text-deep-jamun">
-                Payment Attempts
+                Payment History
               </h2>
             </div>
             {billing.payments.length === 0 ? (
@@ -434,7 +533,7 @@ export default function SubscriptionPage() {
                         {pay.plan_name || 'Plan Order'}
                       </p>
                       <p className="font-mono text-[11px] text-dusty-stone">
-                        {pay.provider_order_id}
+                        {pay.provider_payment_id || pay.provider_order_id}
                       </p>
                       {pay.failure_reason && (
                         <p className="text-terracotta-dark mt-0.5">
@@ -446,7 +545,7 @@ export default function SubscriptionPage() {
                       tone={
                         pay.status === 'captured'
                           ? 'sage'
-                          : pay.status === 'failed'
+                          : pay.status === 'failed' || pay.status === 'refunded'
                           ? 'terracotta'
                           : 'haldi'
                       }
@@ -462,7 +561,7 @@ export default function SubscriptionPage() {
         </div>
       )}
 
-      {/* Mock Payment Gateway Checkout Modal */}
+      {/* Mock Payment Gateway Checkout Modal (Used when PAYMENT_PROVIDER=mock) */}
       {activeOrder && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-deep-jamun/55 p-4">
           <Card className="w-full max-w-md space-y-5 border-terracotta shadow-xl">

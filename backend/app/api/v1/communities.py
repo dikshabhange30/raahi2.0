@@ -1,5 +1,13 @@
 import uuid
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    HTTPException,
+    Query,
+    UploadFile,
+    status,
+)
 from sqlalchemy.orm import Session, joinedload
 
 from app.api.deps import get_current_user, get_current_verified_user
@@ -16,7 +24,7 @@ from app.schemas.community import (
     TransferOwnershipRequest,
     MyCommunityCapacityOut,
 )
-from app.services import community_service
+from app.services import community_service, media_service
 
 router = APIRouter(prefix="/communities", tags=["Communities"])
 
@@ -113,7 +121,6 @@ def create_community(
     db: Session = Depends(get_db),
 ):
     community = community_service.create_community(db, current_user, payload)
-    # Re-fetch with owner profile loaded
     full_community = community_service.get_community_by_id(db, community.id)
     return community_service.serialize_community(db, full_community, current_user)
 
@@ -140,6 +147,51 @@ def update_community(
         db, community, current_user, payload
     )
     return community_service.serialize_community(db, updated, current_user)
+
+
+@router.post("/{community_id}/cover", response_model=CommunityOut)
+async def upload_community_cover(
+    community_id: uuid.UUID,
+    file: UploadFile = File(...),
+    current_user: User = Depends(get_current_verified_user),
+    db: Session = Depends(get_db),
+):
+    community = community_service.get_community_by_id(db, community_id)
+    if community.owner_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only the community creator can update the cover photo.",
+        )
+
+    new_url = await media_service.save_community_cover(
+        community_id=community.id,
+        upload=file,
+        old_cover_url=community.image_url,
+    )
+    community.image_url = new_url
+    db.commit()
+    db.refresh(community)
+    return community_service.serialize_community(db, community, current_user)
+
+
+@router.delete("/{community_id}/cover", response_model=CommunityOut)
+def remove_community_cover(
+    community_id: uuid.UUID,
+    current_user: User = Depends(get_current_verified_user),
+    db: Session = Depends(get_db),
+):
+    community = community_service.get_community_by_id(db, community_id)
+    if community.owner_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only the community creator can remove the cover photo.",
+        )
+
+    media_service.delete_local_cover(community.image_url)
+    community.image_url = None
+    db.commit()
+    db.refresh(community)
+    return community_service.serialize_community(db, community, current_user)
 
 
 @router.post("/{community_id}/join", status_code=status.HTTP_200_OK)

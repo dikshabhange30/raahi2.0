@@ -89,7 +89,7 @@ DEFAULT_PLANS = [
         "extra_creator_slots": 0,
         "extra_joiner_slots": 6,
         "billing_interval": "monthly",
-        "price_paise": None,
+        "price_paise": 900,
     },
     {
         "code": "creator_plus_monthly",
@@ -99,17 +99,17 @@ DEFAULT_PLANS = [
         "extra_creator_slots": 6,
         "extra_joiner_slots": 0,
         "billing_interval": "monthly",
-        "price_paise": None,
+        "price_paise": 4900,
     },
     {
         "code": "raahi_bundle_yearly",
         "name": "Raahi Complete Circle Bundle (Yearly)",
         "description": "Adds +6 creator slots and +9 joiner slots for power community builders.",
         "entitlement_type": "bundle",
-        "extra_creator_slots": 6,
-        "extra_joiner_slots": 9,
+        "extra_creator_slots": 8,
+        "extra_joiner_slots": 10,
         "billing_interval": "yearly",
-        "price_paise": None,
+        "price_paise": 9900,
     },
 ]
 
@@ -157,8 +157,10 @@ def seed_plans(db: Session) -> None:
         existing = db.query(Plan).filter(Plan.code == item["code"]).first()
         if not existing:
             db.add(Plan(**item, currency="INR", is_active=True))
+        else:
+            existing.price_paise = item["price_paise"]
     db.commit()
-    print("Default subscription plans seeded successfully.")
+    print("Default subscription plans seeded with INR prices successfully.")
 
 
 if __name__ == "__main__":

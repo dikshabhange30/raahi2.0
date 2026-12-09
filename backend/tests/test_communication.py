@@ -29,6 +29,28 @@ def test_help_request_to_private_chat_and_privacy_isolation(client):
     bob_id, _, bob_h = _create_verified_user(client, "bob@example.com")
     _, _, owner_h = _create_verified_user(client, "commowner@example.com")
 
+
+# Both users must belong to the same community group before sending a private request
+    shared_comm = client.post(
+        "/api/v1/communities",
+        headers=alice_h,
+        json={
+            "name": "Pune Help Circle",
+            "description": "Shared community for local newcomers.",
+            "city": "Pune",
+            "primary_language": "Marathi",
+            "category": "Local Help",
+            "gender_eligibility": "unisex",
+            "visibility": "public",
+        },
+    ).json()
+    client.post(f"/api/v1/communities/{shared_comm['id']}/join", headers=bob_h)
+
+
+
+
+    
+
     # Alice sends a help request to Bob
     req_res = client.post(
         "/api/v1/help-requests",

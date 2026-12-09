@@ -10,6 +10,8 @@ import {
   Trash2,
   IndianRupee,
   PlusCircle,
+  RotateCcw,
+  Link2,
 } from 'lucide-react';
 import apiClient from '../../api/client';
 import Card from '../../components/ui/Card';
@@ -286,6 +288,56 @@ export default function PlatformControlPage() {
       setFeedback({
         type: 'error',
         text: err.response?.data?.detail || 'Could not update plan status.',
+      });
+    }
+  };
+
+  const handleLinkRazorpayPlan = async (plan) => {
+    const input = window.prompt(
+      `Enter Razorpay Plan ID (e.g. plan_Q1a2b3c4d5) for auto-renewals on "${plan.name}", or leave empty to clear:`,
+      plan.razorpay_plan_id || ''
+    );
+    if (input === null) return;
+
+    try {
+      await apiClient.patch(`/platform/billing/plans/${plan.id}`, {
+        razorpay_plan_id: input.trim(),
+      });
+      setFeedback({
+        type: 'success',
+        text: input.trim()
+          ? `Linked Razorpay auto-renewal plan '${input.trim()}' to "${plan.name}".`
+          : `Cleared Razorpay Plan ID for "${plan.name}".`,
+      });
+      await loadSectionData();
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text: err.response?.data?.detail || 'Could not update Razorpay Plan ID.',
+      });
+    }
+  };
+
+  const handleRefundPayment = async (pay) => {
+    const reason = window.prompt(
+      `Enter mandatory refund reason for ${pay.user_email} (${pay.plan_name}):`
+    );
+    if (!reason || reason.trim().length < 5) return;
+
+    try {
+      await apiClient.post(`/platform/billing/payments/${pay.id}/refund`, {
+        reason: reason.trim(),
+        revoke_subscription: true,
+      });
+      setFeedback({
+        type: 'success',
+        text: 'Payment refunded and subscription bonus slots reverted.',
+      });
+      await loadSectionData();
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text: err.response?.data?.detail || 'Refund failed.',
       });
     }
   };
@@ -1230,6 +1282,14 @@ export default function PlatformControlPage() {
                   >
                     <IndianRupee className="h-3.5 w-3.5 text-terracotta" />
                     Set Price
+                    <Button
+                    variant="outline"
+                    className="py-1.5 px-3 text-xs"
+                    onClick={() => handleLinkRazorpayPlan(p)}
+                  >
+                    <Link2 className="h-3.5 w-3.5 text-sage-olive" />
+                    {p.razorpay_plan_id ? `RZP: ${p.razorpay_plan_id}` : 'Link Razorpay Plan'}
+                  </Button>
                   </Button>
                   <Button
                     variant="ghost"
@@ -1392,6 +1452,16 @@ export default function PlatformControlPage() {
                     >
                       {pay.status}
                     </Badge>
+                    {pay.status === 'captured' && (
+                      <Button
+                        variant="outline"
+                        className="py-1 px-2.5 text-xs border-terracotta text-terracotta-dark"
+                        onClick={() => handleRefundPayment(pay)}
+                      >
+                        <RotateCcw className="h-3 w-3" />
+                        Refund
+                      </Button>
+                    )}
                   </div>
                 </Card>
               ))}

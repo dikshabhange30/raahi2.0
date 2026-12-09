@@ -42,6 +42,9 @@ class Plan(Base):
     currency: Mapped[str] = mapped_column(
         String(10), default="INR", nullable=False
     )
+    razorpay_plan_id: Mapped[str | None] = mapped_column(
+        String(100), nullable=True
+    )
     is_active: Mapped[bool] = mapped_column(
         Boolean, default=True, index=True, nullable=False
     )
@@ -167,6 +170,13 @@ class Payment(Base):
         String(30), default="created", index=True, nullable=False
     )
     failure_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    provider_refund_id: Mapped[str | None] = mapped_column(
+        String(150), nullable=True
+    )
+    refunded_amount_paise: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False
+    )
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, index=True, nullable=False

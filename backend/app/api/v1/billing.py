@@ -20,6 +20,7 @@ from app.schemas.billing import (
     CheckoutCreateRequest,
     CheckoutOrderOut,
     DevWebhookSimulateRequest,
+    RefundRequest,
     SubscriptionOut,
     PaymentOut,
     BillingSummaryOut,
@@ -80,14 +81,17 @@ async def receive_payment_webhook(
     provider: str,
     request: Request,
     x_webhook_signature: str | None = Header(default=None),
+    x_razorpay_signature: str | None = Header(default=None),
     db: Session = Depends(get_db),
 ):
     raw_body = await request.body()
+    signature = x_razorpay_signature or x_webhook_signature
     return billing_service.process_payment_webhook(
         db,
         provider_name=provider,
         raw_body=raw_body,
-        signature_header=x_webhook_signature,
+        signature_header=signature,
+        headers=dict(request.headers),
     )
 
 
@@ -97,10 +101,6 @@ def dev_simulate_signed_webhook(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """
-    Development-only helper: signs a mock webhook payload with the backend's
-    HMAC secret and processes it through the exact same webhook pipeline.
-    """
     if settings.ENVIRONMENT != "development":
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -178,3 +178,20 @@ def platform_list_payments(
     db: Session = Depends(get_db),
 ):
     return billing_service.platform_list_payments(db)
+
+
+@router.post(
+    "/platform/billing/payments/{payment_id}/refund",
+    response_model=PaymentOut,
+)
+def platform_refund_payment(
+    payment_id: uuid.UUID,
+    payload: RefundRequest,
+    request: Request,
+    actor: User = Depends(require_platform_permission("subscriptions.manage")),
+    db: Session = Depends(get_db),
+):
+    ip_addr = request.client.host if request.client else None
+    return billing_service.platform_refund_payment(
+        db, actor, payment_id, payload, ip_address=ip_addr
+    )

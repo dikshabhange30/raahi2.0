@@ -18,6 +18,7 @@ class PlanOut(BaseModel):
     billing_interval: str
     price_paise: int | None
     currency: str
+    razorpay_plan_id: str | None = None
     is_active: bool
 
     model_config = {"from_attributes": True}
@@ -33,6 +34,7 @@ class PlanCreateRequest(BaseModel):
     billing_interval: AllowedBillingInterval
     price_paise: int | None = Field(default=None, ge=0)
     currency: str = Field(default="INR", min_length=3, max_length=10)
+    razorpay_plan_id: str | None = Field(default=None, max_length=100)
 
 
 class PlanUpdateRequest(BaseModel):
@@ -41,6 +43,7 @@ class PlanUpdateRequest(BaseModel):
     extra_creator_slots: int | None = Field(default=None, ge=0, le=100)
     extra_joiner_slots: int | None = Field(default=None, ge=0, le=100)
     price_paise: int | None = Field(default=None, ge=0)
+    razorpay_plan_id: str | None = Field(default=None, max_length=100)
     is_active: bool | None = None
 
 
@@ -52,7 +55,9 @@ class CheckoutOrderOut(BaseModel):
     payment_id: uuid.UUID
     subscription_id: uuid.UUID
     provider: str
-    provider_order_id: str
+    checkout_mode: str = "order"
+    provider_order_id: str | None = None
+    provider_subscription_id: str | None = None
     plan_name: str
     amount_paise: int | None
     currency: str
@@ -63,6 +68,12 @@ class DevWebhookSimulateRequest(BaseModel):
     provider_order_id: str
     outcome: Literal["captured", "failed"] = "captured"
     failure_reason: str | None = None
+
+
+class RefundRequest(BaseModel):
+    reason: str = Field(..., min_length=5, max_length=500)
+    amount_paise: int | None = Field(default=None, ge=100)
+    revoke_subscription: bool = True
 
 
 class SubscriptionOut(BaseModel):
@@ -76,6 +87,7 @@ class SubscriptionOut(BaseModel):
     billing_interval: str
     status: str
     provider: str
+    provider_subscription_id: str | None = None
     current_period_start: datetime | None
     current_period_end: datetime | None
     cancel_at_period_end: bool
@@ -91,6 +103,8 @@ class PaymentOut(BaseModel):
     provider: str
     provider_order_id: str | None
     provider_payment_id: str | None
+    provider_refund_id: str | None = None
+    refunded_amount_paise: int = 0
     amount_paise: int | None
     currency: str
     status: str

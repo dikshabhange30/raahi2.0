@@ -116,12 +116,31 @@ def test_platform_analytics_access_control_and_aggregations(client, db_session):
         client.get("/api/v1/platform/analytics", headers=user_h).status_code == 403
     )
 
+    # Create a shared community so user can send a same-group private chat request
+    shared_comm = client.post(
+        "/api/v1/communities",
+        headers=founder_h,
+        json={
+            "name": "Pune Welcome Circle",
+            "description": "Helping newcomers settle into Pune.",
+            "city": "Pune",
+            "primary_language": "Marathi",
+            "category": "Local Help",
+            "gender_eligibility": "unisex",
+            "visibility": "public",
+        },
+    ).json()
+    client.post(
+        f"/api/v1/communities/{shared_comm['id']}/join", headers=user_h
+    )
+
     # Send a help request to verify funnel metrics
     client.post(
         "/api/v1/help-requests",
         headers=user_h,
         json={
             "receiver_id": founder_id,
+            "community_id": shared_comm["id"],
             "message": "Hi! Moving to Pune soon and would love neighborhood tips.",
         },
     )

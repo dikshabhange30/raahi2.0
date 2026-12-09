@@ -17,9 +17,12 @@ class Settings(BaseSettings):
     FREE_MAX_CREATED_COMMUNITIES: int = 4
     FREE_MAX_JOINED_COMMUNITIES: int = 6
 
-    # Payment provider configuration (provider-independent)
+    # Payment provider configuration (mock | razorpay)
     PAYMENT_PROVIDER: str = "mock"
     PAYMENT_WEBHOOK_SECRET: str = "raahi_dev_webhook_secret"
+    RAZORPAY_KEY_ID: str = ""
+    RAZORPAY_KEY_SECRET: str = ""
+    RAZORPAY_WEBHOOK_SECRET: str = ""
 
     # Email & OTP configuration
     SMTP_ENABLED: bool = False
