@@ -45,6 +45,10 @@ from app.models.billing import (
     PaymentWebhook,
     Invoice,
 )
+from app.models.analytics import (
+    CommunityDailyMetric,
+    PlatformDailyMetric,
+)
 
 __all__ = [
     "User",
@@ -80,4 +84,6 @@ __all__ = [
     "Payment",
     "PaymentWebhook",
     "Invoice",
+    "CommunityDailyMetric",
+    "PlatformDailyMetric",
 ]
