@@ -21,6 +21,15 @@ class Settings(BaseSettings):
     PAYMENT_PROVIDER: str = "mock"
     PAYMENT_WEBHOOK_SECRET: str = "raahi_dev_webhook_secret"
 
+    # Email & OTP configuration
+    SMTP_ENABLED: bool = False
+    SMTP_HOST: str = "smtp.gmail.com"
+    SMTP_PORT: int = 587
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM_NAME: str = "Raahi"
+    OTP_EXPIRE_MINUTES: int = 10
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

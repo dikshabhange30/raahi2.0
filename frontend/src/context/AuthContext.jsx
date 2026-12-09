@@ -31,11 +31,15 @@ export function AuthProvider({ children }) {
     fetchMe();
   }, [fetchMe]);
 
+  const setSessionTokens = async (accessToken, refreshToken) => {
+    localStorage.setItem('raahi_access_token', accessToken);
+    localStorage.setItem('raahi_refresh_token', refreshToken);
+    await fetchMe();
+  };
+
   const login = async (email, password) => {
     const res = await apiClient.post('/auth/login', { email, password });
-    localStorage.setItem('raahi_access_token', res.data.access_token);
-    localStorage.setItem('raahi_refresh_token', res.data.refresh_token);
-    await fetchMe();
+    await setSessionTokens(res.data.access_token, res.data.refresh_token);
   };
 
   const logout = async () => {
@@ -58,6 +62,7 @@ export function AuthProvider({ children }) {
         loading,
         isAuthenticated: Boolean(user),
         login,
+        setSessionTokens,
         logout,
         refreshUser: fetchMe,
       }}

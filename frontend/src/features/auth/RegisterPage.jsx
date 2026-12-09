@@ -1,13 +1,29 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { CheckCircle2 } from 'lucide-react';
+import { Mail, CheckCircle2, RotateCw, ArrowLeft, Clock } from 'lucide-react';
 import apiClient from '../../api/client';
+import { useAuth } from '../../context/AuthContext';
 import Card from '../../components/ui/Card';
 import Input from '../../components/ui/Input';
 import Button from '../../components/ui/Button';
 
+function formatCountdown(totalSeconds) {
+  const mins = Math.floor(totalSeconds / 60);
+  const secs = totalSeconds % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+function extractError(err, fallback) {
+  const detail = err.response?.data?.detail;
+  if (Array.isArray(detail)) return detail[0]?.msg || fallback;
+  return detail || fallback;
+}
+
 export default function RegisterPage() {
   const navigate = useNavigate();
+  const { setSessionTokens } = useAuth();
+
+  const [step, setStep] = useState('details'); // 'details' | 'otp'
   const [form, setForm] = useState({
     full_name: '',
     email: '',
@@ -18,239 +34,322 @@ export default function RegisterPage() {
     preferred_language: '',
     bio: '',
   });
-  const [error, setError] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [registeredData, setRegisteredData] = useState(null);
-  const [verifying, setVerifying] = useState(false);
-  const [verified, setVerified] = useState(false);
 
-  const handleChange = (e) => {
-    setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
-  };
+  const [otpCode, setOtpCode] = useState('');
+  const [devOtp, setDevOtp] = useState('');
+  const [expiresIn, setExpiresIn] = useState(0);
+  const [resendCooldown, setResendCooldown] = useState(0);
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setError('');
-    setSubmitting(true);
+  const [loading, setLoading] = useState(false);
+  const [feedback, setFeedback] = useState({ type: '', text: '' });
 
-    try {
-      const payload = {
-        ...form,
-        bio: form.bio.trim() ? form.bio.trim() : null,
-      };
-      const res = await apiClient.post('/auth/register', payload);
-      setRegisteredData(res.data);
-    } catch (err) {
-      const detail = err.response?.data?.detail;
-      if (Array.isArray(detail)) {
-        setError(detail[0]?.msg || 'Please check your input fields.');
-      } else {
-        setError(detail || 'Registration failed. Please try again.');
-      }
-    } finally {
-      setSubmitting(false);
-    }
-  };
+  useEffect(() => {
+    if (step !== 'otp') return;
+    const timer = setInterval(() => {
+      setExpiresIn((prev) => (prev > 0 ? prev - 1 : 0));
+      setResendCooldown((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [step]);
 
-  const handleDevVerify = async () => {
-    if (!registeredData?.dev_verification_token) return;
-    setVerifying(true);
-    try {
-      await apiClient.post('/auth/verify-email', {
-        token: registeredData.dev_verification_token,
+  const handleRequestOtp = async (e) => {
+    if (e) e.preventDefault();
+    setFeedback({ type: '', text: '' });
+
+    if (form.password !== form.confirm_password) {
+      setFeedback({
+        type: 'error',
+        text: 'Passwords do not match.',
       });
-      setVerified(true);
+      return;
+    }
+
+    if (form.password.length < 8) {
+      setFeedback({
+        type: 'error',
+        text: 'Password must be at least 8 characters long.',
+      });
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await apiClient.post('/auth/otp/send', {
+        email: form.email.trim(),
+        purpose: 'register',
+      });
+      setForm((prev) => ({ ...prev, email: res.data.email }));
+      setExpiresIn(res.data.expires_in_seconds || 600);
+      setResendCooldown(res.data.resend_cooldown_seconds || 30);
+      setDevOtp(res.data.dev_otp || '');
+      setOtpCode('');
+      setStep('otp');
+      setFeedback({ type: 'success', text: res.data.message });
     } catch (err) {
-      setError(err.response?.data?.detail || 'Verification failed.');
+      setFeedback({
+        type: 'error',
+        text: extractError(err, 'Could not send verification OTP.'),
+      });
     } finally {
-      setVerifying(false);
+      setLoading(false);
     }
   };
 
-  if (registeredData) {
-    return (
-      <div className="mx-auto max-w-md px-4 py-16">
-        <Card className="space-y-5">
-          <div className="flex items-center gap-2.5 text-sage-olive">
-            <CheckCircle2 className="h-6 w-6" />
-            <h1 className="font-display text-2xl font-semibold text-deep-jamun">
-              Welcome to Raahi
-            </h1>
-          </div>
+  const handleVerifyAndRegister = async (e) => {
+    e.preventDefault();
+    if (expiresIn <= 0) {
+      setFeedback({
+        type: 'error',
+        text: 'This OTP has expired. Please click Resend OTP.',
+      });
+      return;
+    }
 
-          <p className="text-sm text-coffee-brown leading-relaxed">
-            Your account for <strong className="text-deep-jamun">{registeredData.email}</strong> has
-            been created. Please verify your email before joining or creating communities.
-          </p>
+    setLoading(true);
+    setFeedback({ type: '', text: '' });
+    try {
+      const res = await apiClient.post('/auth/otp/register/verify', {
+        full_name: form.full_name.trim(),
+        email: form.email.trim(),
+        password: form.password,
+        confirm_password: form.confirm_password,
+        gender: form.gender,
+        city: form.city.trim(),
+        preferred_language: form.preferred_language.trim(),
+        bio: form.bio.trim() || null,
+        otp_code: otpCode.trim(),
+      });
+      await setSessionTokens(res.data.access_token, res.data.refresh_token);
+      navigate('/app');
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text: extractError(err, 'Registration failed. Please check your OTP.'),
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
 
-          {registeredData.dev_verification_token && !verified && (
-            <div className="rounded-lg border border-muted-haldi bg-muted-haldi/20 p-4 space-y-3">
-              <p className="text-xs font-medium text-deep-jamun">
-                Development Mode: Click below to verify your email immediately.
-              </p>
-              <Button
-                variant="sage"
-                onClick={handleDevVerify}
-                disabled={verifying}
-                className="w-full"
-              >
-                {verifying ? 'Verifying...' : 'Verify Email Now'}
-              </Button>
-            </div>
-          )}
-
-          {verified && (
-            <div className="rounded-lg border border-sage-olive/40 bg-sage-olive/15 p-3 text-xs font-medium text-deep-jamun">
-              Email verified! You can now sign in with full access.
-            </div>
-          )}
-
-          <Button
-            variant="primary"
-            className="w-full"
-            onClick={() => navigate('/login')}
-          >
-            Continue to Log in
-          </Button>
-        </Card>
-      </div>
-    );
-  }
+  const handleChangeEmail = () => {
+    setStep('details');
+    setOtpCode('');
+    setDevOtp('');
+    setExpiresIn(0);
+    setResendCooldown(0);
+    setFeedback({ type: '', text: '' });
+  };
 
   return (
-    <div className="mx-auto max-w-xl px-4 py-12">
+    <div className="mx-auto max-w-lg px-4 py-10">
       <Card className="space-y-6">
-        <div className="space-y-1.5">
-          <h1 className="font-display text-3xl font-semibold text-deep-jamun">
+        <div className="space-y-1.5 text-center">
+          <p className="text-xs font-semibold uppercase tracking-widest text-terracotta">
             Join Raahi
+          </p>
+          <h1 className="font-display text-3xl font-semibold text-deep-jamun">
+            {step === 'details' ? 'Create your account' : 'Verify your email'}
           </h1>
           <p className="text-sm text-coffee-brown">
-            One account lets you discover local circles and start your own communities.
+            {step === 'details'
+              ? 'One verified account lets you join circles and build communities.'
+              : 'Enter the 6-digit OTP sent to your email to finish creating your account.'}
           </p>
         </div>
 
-        {error && (
-          <div className="rounded-lg border border-terracotta bg-terracotta/10 p-3 text-sm text-terracotta-dark">
-            {error}
+        {feedback.text && (
+          <div
+            className={`rounded-xl border p-3.5 text-xs leading-relaxed ${
+              feedback.type === 'error'
+                ? 'border-terracotta bg-terracotta/10 text-terracotta-dark'
+                : 'border-sage-olive/50 bg-sage-olive/15 text-deep-jamun'
+            }`}
+          >
+            {feedback.text}
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <Input
-            id="full_name"
-            name="full_name"
-            label="Full Name"
-            placeholder="e.g. Aarav Kulkarni"
-            value={form.full_name}
-            onChange={handleChange}
-            required
-          />
-
-          <Input
-            id="email"
-            name="email"
-            type="email"
-            label="Email Address"
-            placeholder="you@example.com"
-            value={form.email}
-            onChange={handleChange}
-            required
-          />
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Input
-              id="password"
-              name="password"
-              type="password"
-              label="Password"
-              placeholder="Min 8 chars, letters & numbers"
-              value={form.password}
-              onChange={handleChange}
-              required
-            />
-            <Input
-              id="confirm_password"
-              name="confirm_password"
-              type="password"
-              label="Confirm Password"
-              placeholder="Re-enter password"
-              value={form.confirm_password}
-              onChange={handleChange}
-              required
-            />
+        {devOtp && step === 'otp' && (
+          <div className="rounded-xl border border-muted-haldi bg-muted-haldi/25 p-3 text-xs text-deep-jamun text-center">
+            Dev Mode OTP (SMTP disabled):{' '}
+            <strong className="font-mono tracking-widest text-sm">
+              {devOtp}
+            </strong>
           </div>
+        )}
 
-          <div className="space-y-1.5">
-            <label
-              htmlFor="gender"
-              className="block text-sm font-medium text-deep-jamun"
-            >
-              Gender
-            </label>
-            <select
-              id="gender"
-              name="gender"
-              value={form.gender}
-              onChange={handleChange}
-              className="w-full rounded-lg border border-sandstone bg-surface px-3.5 py-2.5 text-sm text-deep-jamun focus:border-terracotta focus:outline-none focus:ring-2 focus:ring-terracotta/25"
-            >
-              <option value="male">Male</option>
-              <option value="female">Female</option>
-              <option value="non_binary">Non-binary</option>
-            </select>
-            <p className="text-xs text-coffee-brown">
-              Private by default. Used only to verify eligibility for gender-specific communities.
-            </p>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
+        {step === 'details' ? (
+          <form onSubmit={handleRequestOtp} className="space-y-4">
             <Input
-              id="city"
-              name="city"
-              label="Current City"
-              placeholder="e.g. Pune"
-              value={form.city}
-              onChange={handleChange}
+              label="Full Name"
               required
+              minLength={2}
+              placeholder="e.g. Aarav Kulkarni"
+              value={form.full_name}
+              onChange={(e) => setForm({ ...form, full_name: e.target.value })}
             />
+
             <Input
-              id="preferred_language"
-              name="preferred_language"
+              label="Email Address"
+              type="email"
+              required
+              placeholder="you@example.com"
+              value={form.email}
+              onChange={(e) => setForm({ ...form, email: e.target.value })}
+            />
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Input
+                label="Password"
+                type="password"
+                required
+                minLength={8}
+                placeholder="Min 8 chars, A-z & 0-9"
+                value={form.password}
+                onChange={(e) => setForm({ ...form, password: e.target.value })}
+              />
+              <Input
+                label="Confirm Password"
+                type="password"
+                required
+                minLength={8}
+                placeholder="Re-enter password"
+                value={form.confirm_password}
+                onChange={(e) =>
+                  setForm({ ...form, confirm_password: e.target.value })
+                }
+              />
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <label className="block text-sm font-medium text-deep-jamun">
+                  Gender
+                </label>
+                <select
+                  value={form.gender}
+                  onChange={(e) => setForm({ ...form, gender: e.target.value })}
+                  className="w-full rounded-lg border border-sandstone bg-surface px-3.5 py-2.5 text-sm text-deep-jamun focus:border-terracotta focus:outline-none"
+                >
+                  <option value="male">Male</option>
+                  <option value="female">Female</option>
+                  <option value="non_binary">Non-binary</option>
+                </select>
+                <p className="text-[11px] text-coffee-brown">
+                  Private by default; used only for community eligibility.
+                </p>
+              </div>
+
+              <Input
+                label="Current City"
+                required
+                placeholder="e.g. Pune"
+                value={form.city}
+                onChange={(e) => setForm({ ...form, city: e.target.value })}
+              />
+            </div>
+
+            <Input
               label="Preferred Language"
+              required
               placeholder="e.g. Marathi, Hindi, English"
               value={form.preferred_language}
-              onChange={handleChange}
-              required
+              onChange={(e) =>
+                setForm({ ...form, preferred_language: e.target.value })
+              }
             />
-          </div>
 
-          <div className="space-y-1.5">
-            <label
-              htmlFor="bio"
-              className="block text-sm font-medium text-deep-jamun"
+            <Button
+              type="submit"
+              variant="primary"
+              className="w-full py-2.5"
+              disabled={loading}
             >
-              Short Bio <span className="text-dusty-stone font-normal">(optional)</span>
-            </label>
-            <textarea
-              id="bio"
-              name="bio"
-              rows={3}
-              placeholder="Tell others what brought you to the city or what communities you enjoy..."
-              value={form.bio}
-              onChange={handleChange}
-              className="w-full rounded-lg border border-sandstone bg-surface px-3.5 py-2.5 text-sm text-deep-jamun placeholder:text-dusty-stone focus:border-terracotta focus:outline-none focus:ring-2 focus:ring-terracotta/25"
+              <Mail className="h-4 w-4" />
+              {loading ? 'Sending OTP...' : 'Continue & Send Email OTP'}
+            </Button>
+          </form>
+        ) : (
+          <form onSubmit={handleVerifyAndRegister} className="space-y-4">
+            {/* Active email pill with Change Email button */}
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-sandstone bg-old-paper/70 px-3.5 py-2.5 text-xs">
+              <div className="min-w-0">
+                <p className="text-coffee-brown">Verification code sent to</p>
+                <p className="font-semibold text-deep-jamun truncate">
+                  {form.email}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleChangeEmail}
+                className="shrink-0 inline-flex items-center gap-1 font-semibold text-terracotta hover:underline cursor-pointer"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                Change email
+              </button>
+            </div>
+
+            <Input
+              label="6-Digit OTP"
+              type="text"
+              inputMode="numeric"
+              maxLength={6}
+              required
+              placeholder="Enter 6-digit code"
+              value={otpCode}
+              onChange={(e) =>
+                setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))
+              }
             />
-          </div>
 
-          <Button type="submit" variant="primary" className="w-full" disabled={submitting}>
-            {submitting ? 'Creating account...' : 'Create Account'}
-          </Button>
-        </form>
+            <div className="flex items-center justify-between text-xs">
+              <span
+                className={`inline-flex items-center gap-1.5 font-medium ${
+                  expiresIn > 0 ? 'text-coffee-brown' : 'text-terracotta-dark'
+                }`}
+              >
+                <Clock className="h-3.5 w-3.5" />
+                {expiresIn > 0
+                  ? `Valid for ${formatCountdown(expiresIn)}`
+                  : 'OTP expired'}
+              </span>
 
-        <p className="text-center text-sm text-coffee-brown">
+              <button
+                type="button"
+                disabled={resendCooldown > 0 || loading}
+                onClick={() => handleRequestOtp()}
+                className={`inline-flex items-center gap-1 font-semibold ${
+                  resendCooldown > 0 || loading
+                    ? 'text-dusty-stone cursor-not-allowed'
+                    : 'text-terracotta hover:underline cursor-pointer'
+                }`}
+              >
+                <RotateCw className="h-3.5 w-3.5" />
+                {resendCooldown > 0
+                  ? `Resend in ${resendCooldown}s`
+                  : 'Resend OTP'}
+              </button>
+            </div>
+
+            <Button
+              type="submit"
+              variant="primary"
+              className="w-full py-2.5"
+              disabled={loading || otpCode.length !== 6 || expiresIn <= 0}
+            >
+              <CheckCircle2 className="h-4 w-4" />
+              {loading ? 'Creating Account...' : 'Verify OTP & Create Account'}
+            </Button>
+          </form>
+        )}
+
+        <p className="text-center text-xs text-coffee-brown border-t border-sandstone pt-4">
           Already have an account?{' '}
-          <Link to="/login" className="font-medium text-terracotta hover:underline">
-            Log in
+          <Link
+            to="/login"
+            className="font-semibold text-terracotta hover:underline"
+          >
+            Sign in with OTP
           </Link>
         </p>
       </Card>

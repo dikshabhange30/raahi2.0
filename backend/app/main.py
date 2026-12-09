@@ -17,6 +17,7 @@ from app.api.v1 import (
     platform,
     billing,
     analytics,
+    otp_auth,
 )
 
 # Prevent accidental production startup with placeholder development secrets
@@ -49,6 +50,9 @@ RATE_LIMITED_AUTH_PATHS = {
     "/api/v1/auth/login",
     "/api/v1/auth/register",
     "/api/v1/auth/forgot-password",
+    "/api/v1/auth/otp/send",
+    "/api/v1/auth/otp/login/verify",
+    "/api/v1/auth/otp/register/verify",
 }
 
 
@@ -89,6 +93,7 @@ app.include_router(safety.router, prefix="/api/v1")
 app.include_router(platform.router, prefix="/api/v1")
 app.include_router(billing.router, prefix="/api/v1")
 app.include_router(analytics.router, prefix="/api/v1")
+app.include_router(otp_auth.router, prefix="/api/v1")
 
 
 @app.get("/api/v1/health", tags=["System"])
