@@ -128,7 +128,7 @@ export default function JoinerHomePage() {
             <span className="text-xs font-medium uppercase tracking-wider text-coffee-brown">
               Joining Capacity
             </span>
-            <Badge tone="sage">Free Plan</Badge>
+            <Badge tone="sage">Slots</Badge>
           </div>
           <p className="font-display text-3xl font-semibold text-deep-jamun">
             {capacity?.joined_count ?? 0}{' '}
@@ -139,6 +139,12 @@ export default function JoinerHomePage() {
           <p className="text-xs text-coffee-brown">
             Active communities you have joined.
           </p>
+          <Link
+            to="/app/subscription"
+            className="inline-block text-xs font-semibold text-terracotta hover:underline pt-1"
+          >
+            Expand capacity →
+          </Link>
         </Card>
 
         <Card className="space-y-2">
@@ -146,7 +152,7 @@ export default function JoinerHomePage() {
             <span className="text-xs font-medium uppercase tracking-wider text-coffee-brown">
               Creator Capacity
             </span>
-            <Badge tone="haldi">Free Plan</Badge>
+            <Badge tone="haldi">Slots</Badge>
           </div>
           <p className="font-display text-3xl font-semibold text-deep-jamun">
             {capacity?.created_count ?? 0}{' '}
@@ -157,6 +163,12 @@ export default function JoinerHomePage() {
           <p className="text-xs text-coffee-brown">
             Separate from your 6 joining slots.
           </p>
+          <Link
+            to="/creator/subscription"
+            className="inline-block text-xs font-semibold text-terracotta hover:underline pt-1"
+          >
+            Expand creator slots →
+          </Link>
         </Card>
 
         <Card className="space-y-2">

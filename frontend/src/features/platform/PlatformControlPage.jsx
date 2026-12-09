@@ -8,6 +8,8 @@ import {
   CheckCircle2,
   KeyRound,
   Trash2,
+  IndianRupee,
+  PlusCircle,
 } from 'lucide-react';
 import apiClient from '../../api/client';
 import Card from '../../components/ui/Card';
@@ -25,6 +27,8 @@ export default function PlatformControlPage() {
   const [users, setUsers] = useState([]);
   const [communities, setCommunities] = useState([]);
   const [genderRequests, setGenderRequests] = useState([]);
+  const [plans, setPlans] = useState([]);
+  const [payments, setPayments] = useState([]);
   const [staffList, setStaffList] = useState([]);
   const [rolesList, setRolesList] = useState([]);
   const [auditLogs, setAuditLogs] = useState([]);
@@ -33,6 +37,18 @@ export default function PlatformControlPage() {
   const [commSearch, setCommSearch] = useState('');
   const [staffEmail, setStaffEmail] = useState('');
   const [staffRoleCode, setStaffRoleCode] = useState('safety_moderator');
+
+  // New Plan creation form state
+  const [newPlan, setNewPlan] = useState({
+    code: '',
+    name: '',
+    description: '',
+    entitlement_type: 'joiner_slots',
+    extra_creator_slots: 0,
+    extra_joiner_slots: 6,
+    billing_interval: 'monthly',
+    price_inr: '',
+  });
 
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState({ type: '', text: '' });
@@ -63,6 +79,12 @@ export default function PlatformControlPage() {
       } else if (activeTab === 'gender') {
         const res = await apiClient.get('/platform/gender-corrections');
         setGenderRequests(res.data);
+      } else if (activeTab === 'plans') {
+        const res = await apiClient.get('/platform/billing/plans');
+        setPlans(res.data);
+      } else if (activeTab === 'payments') {
+        const res = await apiClient.get('/platform/billing/payments');
+        setPayments(res.data);
       } else if (activeTab === 'staff') {
         const [staffRes, rolesRes] = await Promise.all([
           apiClient.get('/platform/staff'),
@@ -205,6 +227,96 @@ export default function PlatformControlPage() {
       setFeedback({
         type: 'error',
         text: err.response?.data?.detail || 'Failed to update request.',
+      });
+    }
+  };
+
+  const handleUpdatePlanPrice = async (plan) => {
+    const currentInr =
+      plan.price_paise !== null ? String(plan.price_paise / 100) : '';
+    const input = window.prompt(
+      `Enter price in INR (₹) for "${plan.name}" (e.g. 149 for ₹149):`,
+      currentInr
+    );
+    if (input === null) return;
+    const parsed = Number(input.trim());
+    if (Number.isNaN(parsed) || parsed < 0) {
+      setFeedback({ type: 'error', text: 'Please enter a valid non-negative number.' });
+      return;
+    }
+
+    try {
+      await apiClient.patch(`/platform/billing/plans/${plan.id}`, {
+        price_paise: Math.round(parsed * 100),
+      });
+      setFeedback({
+        type: 'success',
+        text: `Updated price for "${plan.name}" to ₹${parsed}.`,
+      });
+      await loadSectionData();
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text: err.response?.data?.detail || 'Could not update plan price.',
+      });
+    }
+  };
+
+  const handleTogglePlanActive = async (plan) => {
+    try {
+      await apiClient.patch(`/platform/billing/plans/${plan.id}`, {
+        is_active: !plan.is_active,
+      });
+      setFeedback({
+        type: 'success',
+        text: `Plan "${plan.name}" ${!plan.is_active ? 'activated' : 'paused'}.`,
+      });
+      await loadSectionData();
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text: err.response?.data?.detail || 'Could not update plan status.',
+      });
+    }
+  };
+
+  const handleCreatePlan = async (e) => {
+    e.preventDefault();
+    try {
+      const pricePaise =
+        newPlan.price_inr.trim() !== ''
+          ? Math.round(Number(newPlan.price_inr) * 100)
+          : null;
+
+      await apiClient.post('/platform/billing/plans', {
+        code: newPlan.code.trim(),
+        name: newPlan.name.trim(),
+        description: newPlan.description.trim() || null,
+        entitlement_type: newPlan.entitlement_type,
+        extra_creator_slots: Number(newPlan.extra_creator_slots) || 0,
+        extra_joiner_slots: Number(newPlan.extra_joiner_slots) || 0,
+        billing_interval: newPlan.billing_interval,
+        price_paise: pricePaise,
+      });
+      setNewPlan({
+        code: '',
+        name: '',
+        description: '',
+        entitlement_type: 'joiner_slots',
+        extra_creator_slots: 0,
+        extra_joiner_slots: 6,
+        billing_interval: 'monthly',
+        price_inr: '',
+      });
+      setFeedback({ type: 'success', text: 'New subscription plan created.' });
+      await loadSectionData();
+    } catch (err) {
+      const detail = err.response?.data?.detail;
+      setFeedback({
+        type: 'error',
+        text: Array.isArray(detail)
+          ? detail[0]?.msg
+          : detail || 'Failed to create plan.',
       });
     }
   };
@@ -352,8 +464,7 @@ export default function PlatformControlPage() {
             </h1>
             <p className="text-sm text-coffee-brown mt-1">
               Complaints against community owners, communities, private
-              messages, and escalated issues. Accused owners cannot see these
-              records.
+              messages, and escalated issues.
             </p>
           </div>
 
@@ -611,7 +722,7 @@ export default function PlatformControlPage() {
                     <p className="text-xs text-coffee-brown">
                       {u.city} • {u.preferred_language} • Owns{' '}
                       {u.owned_communities_count}/{u.max_created_communities}{' '}
-                      communities
+                      communities • Join limit: {u.max_joined_communities}
                     </p>
                   </div>
 
@@ -836,7 +947,231 @@ export default function PlatformControlPage() {
         </div>
       )}
 
-      {/* 7. PLATFORM STAFF (RBAC) */}
+      {/* 7. SUBSCRIPTION PLANS & PRICING */}
+      {activeTab === 'plans' && (
+        <div className="space-y-6">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-widest text-terracotta">
+              Monetization &amp; Entitlements
+            </p>
+            <h1 className="font-display text-3xl font-semibold text-deep-jamun mt-1">
+              Subscription Plans &amp; Pricing
+            </h1>
+            <p className="text-sm text-coffee-brown mt-1">
+              Configure add-on tiers and set INR prices when you are ready to
+              enable live billing.
+            </p>
+          </div>
+
+          <div className="space-y-3">
+            {plans.map((p) => (
+              <Card
+                key={p.id}
+                padding="p-4"
+                className="flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+              >
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-display text-lg font-semibold text-deep-jamun">
+                      {p.name}
+                    </span>
+                    <Badge tone="sandstone" className="font-mono text-[11px]">
+                      {p.code}
+                    </Badge>
+                    <Badge tone={p.is_active ? 'sage' : 'terracotta'}>
+                      {p.is_active ? 'Active' : 'Inactive'}
+                    </Badge>
+                  </div>
+                  <p className="text-xs text-coffee-brown">
+                    +{p.extra_creator_slots} creator slots • +
+                    {p.extra_joiner_slots} joiner slots • {p.billing_interval} •{' '}
+                    <strong className="text-deep-jamun">
+                      {p.price_paise !== null
+                        ? `₹${(p.price_paise / 100).toFixed(2)}`
+                        : 'Price TBD'}
+                    </strong>
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <Button
+                    variant="outline"
+                    className="py-1.5 px-3 text-xs"
+                    onClick={() => handleUpdatePlanPrice(p)}
+                  >
+                    <IndianRupee className="h-3.5 w-3.5 text-terracotta" />
+                    Set Price
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    className="py-1.5 px-3 text-xs"
+                    onClick={() => handleTogglePlanActive(p)}
+                  >
+                    {p.is_active ? 'Deactivate' : 'Activate'}
+                  </Button>
+                </div>
+              </Card>
+            ))}
+          </div>
+
+          <Card className="space-y-4">
+            <h2 className="font-display text-xl font-semibold text-deep-jamun">
+              Create New Add-on Plan
+            </h2>
+            <form onSubmit={handleCreatePlan} className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Input
+                  label="Unique Plan Code"
+                  placeholder="e.g. creator_pro_yearly"
+                  value={newPlan.code}
+                  onChange={(e) =>
+                    setNewPlan({ ...newPlan, code: e.target.value })
+                  }
+                  required
+                />
+                <Input
+                  label="Display Name"
+                  placeholder="e.g. Community Steward Pro (Yearly)"
+                  value={newPlan.name}
+                  onChange={(e) =>
+                    setNewPlan({ ...newPlan, name: e.target.value })
+                  }
+                  required
+                />
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-4">
+                <div className="space-y-1.5">
+                  <label className="block text-sm font-medium text-deep-jamun">
+                    Pass Type
+                  </label>
+                  <select
+                    value={newPlan.entitlement_type}
+                    onChange={(e) =>
+                      setNewPlan({
+                        ...newPlan,
+                        entitlement_type: e.target.value,
+                      })
+                    }
+                    className="w-full rounded-lg border border-sandstone bg-surface px-3 py-2.5 text-sm text-deep-jamun"
+                  >
+                    <option value="joiner_slots">Joiner Slots</option>
+                    <option value="creator_slots">Creator Slots</option>
+                    <option value="bundle">Combined Bundle</option>
+                  </select>
+                </div>
+
+                <Input
+                  label="Extra Creator Slots"
+                  type="number"
+                  min={0}
+                  value={newPlan.extra_creator_slots}
+                  onChange={(e) =>
+                    setNewPlan({
+                      ...newPlan,
+                      extra_creator_slots: e.target.value,
+                    })
+                  }
+                />
+
+                <Input
+                  label="Extra Joiner Slots"
+                  type="number"
+                  min={0}
+                  value={newPlan.extra_joiner_slots}
+                  onChange={(e) =>
+                    setNewPlan({
+                      ...newPlan,
+                      extra_joiner_slots: e.target.value,
+                    })
+                  }
+                />
+
+                <Input
+                  label="Price INR (optional)"
+                  type="number"
+                  min={0}
+                  placeholder="Leave blank if TBD"
+                  value={newPlan.price_inr}
+                  onChange={(e) =>
+                    setNewPlan({ ...newPlan, price_inr: e.target.value })
+                  }
+                />
+              </div>
+
+              <Button type="submit" variant="primary">
+                <PlusCircle className="h-4 w-4" />
+                Create Plan
+              </Button>
+            </form>
+          </Card>
+        </div>
+      )}
+
+      {/* 8. PAYMENTS LEDGER */}
+      {activeTab === 'payments' && (
+        <div className="space-y-6">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-widest text-terracotta">
+              Transaction Monitoring
+            </p>
+            <h1 className="font-display text-3xl font-semibold text-deep-jamun mt-1">
+              Platform Payments Ledger
+            </h1>
+          </div>
+
+          {loading ? (
+            <div className="h-48 rounded-xl border border-sandstone bg-surface/60 animate-pulse" />
+          ) : payments.length === 0 ? (
+            <Card className="py-10 text-center text-sm text-coffee-brown">
+              No payment transactions recorded yet.
+            </Card>
+          ) : (
+            <div className="space-y-2.5">
+              {payments.map((pay) => (
+                <Card
+                  key={pay.id}
+                  padding="p-4"
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                >
+                  <div className="space-y-0.5">
+                    <p className="font-semibold text-deep-jamun">
+                      {pay.plan_name || 'Plan'} •{' '}
+                      <span className="font-normal text-coffee-brown">
+                        {pay.user_email}
+                      </span>
+                    </p>
+                    <p className="font-mono text-[11px] text-dusty-stone">
+                      Order: {pay.provider_order_id} • Gateway: {pay.provider}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <span className="font-semibold text-deep-jamun">
+                      {pay.amount_paise !== null
+                        ? `₹${(pay.amount_paise / 100).toFixed(2)}`
+                        : 'Sandbox'}
+                    </span>
+                    <Badge
+                      tone={
+                        pay.status === 'captured'
+                          ? 'sage'
+                          : pay.status === 'failed'
+                          ? 'terracotta'
+                          : 'haldi'
+                      }
+                      className="capitalize"
+                    >
+                      {pay.status}
+                    </Badge>
+                  </div>
+                </Card>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 9. PLATFORM STAFF (RBAC) */}
       {activeTab === 'staff' && (
         <div className="space-y-6">
           <div>
@@ -846,10 +1181,6 @@ export default function PlatformControlPage() {
             <h1 className="font-display text-3xl font-semibold text-deep-jamun mt-1">
               Platform Staff &amp; Role Assignments
             </h1>
-            <p className="text-sm text-coffee-brown mt-1">
-              Delegate specific company responsibilities without sharing
-              Platform Owner credentials.
-            </p>
           </div>
 
           <Card className="space-y-4">
@@ -929,7 +1260,7 @@ export default function PlatformControlPage() {
         </div>
       )}
 
-      {/* 8. IMMUTABLE AUDIT LOGS */}
+      {/* 10. IMMUTABLE AUDIT LOGS */}
       {activeTab === 'audit' && (
         <div className="space-y-6">
           <div>
@@ -959,7 +1290,8 @@ export default function PlatformControlPage() {
                       <Badge tone="haldi">{log.actor_role}</Badge>
                       <Badge tone="terracotta">{log.action}</Badge>
                       <span className="text-coffee-brown">
-                        Target: {log.resource_type} ({log.resource_id.slice(0, 8)}…)
+                        Target: {log.resource_type} (
+                        {log.resource_id.slice(0, 8)}…)
                       </span>
                     </div>
                     <span className="text-dusty-stone">

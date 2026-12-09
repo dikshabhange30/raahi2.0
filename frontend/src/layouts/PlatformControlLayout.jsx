@@ -8,6 +8,8 @@ import {
   Users,
   Building2,
   UserCheck,
+  CreditCard,
+  Receipt,
   KeyRound,
   ScrollText,
   LogOut,
@@ -23,6 +25,8 @@ const PLATFORM_SECTIONS = [
   { id: 'users', label: 'Users & Creators', icon: Users },
   { id: 'communities', label: 'Communities', icon: Building2 },
   { id: 'gender', label: 'Gender Corrections', icon: UserCheck },
+  { id: 'plans', label: 'Subscription Plans', icon: CreditCard },
+  { id: 'payments', label: 'Payments Ledger', icon: Receipt },
   { id: 'staff', label: 'Platform Staff (RBAC)', icon: KeyRound },
   { id: 'audit', label: 'Audit Logs', icon: ScrollText },
 ];

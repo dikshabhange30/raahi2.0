@@ -32,6 +32,8 @@ import ManageCommunityPage from './features/creator/ManageCommunityPage';
 import CreatorDiscussionsPage from './features/creator/CreatorDiscussionsPage';
 import CreatorReportsPage from './features/creator/CreatorReportsPage';
 
+import SubscriptionPage from './features/billing/SubscriptionPage';
+
 // Lazy-loaded so ordinary users never download Platform Control code
 const PlatformControlLayout = lazy(() =>
   import('./layouts/PlatformControlLayout')
@@ -76,6 +78,7 @@ export default function App() {
               <Route path="saved" element={<SavedPostsPage />} />
               <Route path="profile" element={<ProfilePage />} />
               <Route path="settings" element={<SettingsPage />} />
+              <Route path="subscription" element={<SubscriptionPage />} />
             </Route>
 
             {/* Protected Community Creator Workspace */}
@@ -106,16 +109,7 @@ export default function App() {
                   />
                 }
               />
-              <Route
-                path="subscription"
-                element={
-                  <ComingSoonPage
-                    title="Creator & Joiner Subscriptions"
-                    phase="Coming in Phase 8"
-                    description="Expand beyond your 4 created and 6 joined community slots."
-                  />
-                }
-              />
+              <Route path="subscription" element={<SubscriptionPage />} />
             </Route>
 
             {/* Strictly Isolated Platform Owner & Staff Control Center */}
