@@ -5,6 +5,14 @@ import { SocketProvider } from './context/SocketContext';
 import ProtectedRoute from './routes/ProtectedRoute';
 import PlatformStaffRoute from './routes/PlatformStaffRoute';
 
+import {
+  TermsPage,
+  PrivacyPage,
+  RefundPolicyPage,
+  GuidelinesPage,
+  ContactPage,
+} from './features/public/LegalPages';
+
 import PublicLayout from './layouts/PublicLayout';
 import JoinerLayout from './layouts/JoinerLayout';
 import CreatorLayout from './layouts/CreatorLayout';
@@ -53,6 +61,11 @@ export default function App() {
               <Route path="/" element={<LandingPage />} />
               <Route path="/login" element={<LoginPage />} />
               <Route path="/register" element={<RegisterPage />} />
+              <Route path="/terms" element={<TermsPage />} />
+              <Route path="/privacy" element={<PrivacyPage />} />
+              <Route path="/refund-policy" element={<RefundPolicyPage />} />
+              <Route path="/guidelines" element={<GuidelinesPage />} />
+              <Route path="/contact" element={<ContactPage />} />
               <Route path="/reset-password" element={<ResetPasswordPage />} />
             </Route>
 

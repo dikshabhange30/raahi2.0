@@ -1,8 +1,15 @@
 import io
+import os
+import re
 import uuid
 from pathlib import Path
+from urllib.parse import urlparse
+import cloudinary
+import cloudinary.uploader
 from fastapi import HTTPException, UploadFile, status
 from PIL import Image, ImageOps, UnidentifiedImageError
+
+from app.core.config import settings
 
 UPLOAD_ROOT = Path(__file__).resolve().parents[2] / "uploads"
 AVATAR_SUBDIR = "avatars"
@@ -16,6 +23,25 @@ AVATAR_SIZE = (400, 400)
 COVER_SIZE = (1200, 400)
 
 
+def is_cloudinary_enabled() -> bool:
+    if os.getenv("PYTEST_CURRENT_TEST"):
+        return False
+    return bool(
+        settings.CLOUDINARY_CLOUD_NAME.strip()
+        and settings.CLOUDINARY_API_KEY.strip()
+        and settings.CLOUDINARY_API_SECRET.strip()
+    )
+
+
+def _configure_cloudinary() -> None:
+    cloudinary.config(
+        cloud_name=settings.CLOUDINARY_CLOUD_NAME.strip(),
+        api_key=settings.CLOUDINARY_API_KEY.strip(),
+        api_secret=settings.CLOUDINARY_API_SECRET.strip(),
+        secure=True,
+    )
+
+
 def ensure_upload_dirs() -> tuple[Path, Path]:
     avatar_dir = UPLOAD_ROOT / AVATAR_SUBDIR
     cover_dir = UPLOAD_ROOT / COVER_SUBDIR
@@ -24,8 +50,37 @@ def ensure_upload_dirs() -> tuple[Path, Path]:
     return avatar_dir, cover_dir
 
 
-def _delete_local_file(file_url: str | None, subdir: str) -> None:
-    if not file_url or not file_url.startswith(f"/uploads/{subdir}/"):
+def _extract_cloudinary_public_id(url: str) -> str | None:
+    parsed = urlparse(url)
+    if "res.cloudinary.com" not in parsed.netloc:
+        return None
+    marker = "/upload/"
+    if marker not in parsed.path:
+        return None
+    after_upload = parsed.path.split(marker, 1)[1]
+    # Strip optional version segment like v1712345678/
+    after_upload = re.sub(r"^v\d+/", "", after_upload)
+    # Strip file extension
+    return re.sub(r"\.[a-zA-Z0-9]+$", "", after_upload)
+
+
+def _delete_media_file(file_url: str | None, subdir: str) -> None:
+    if not file_url:
+        return
+
+    # 1. Delete from Cloudinary if it is a Cloudinary URL
+    if file_url.startswith("https://") and is_cloudinary_enabled():
+        public_id = _extract_cloudinary_public_id(file_url)
+        if public_id:
+            try:
+                _configure_cloudinary()
+                cloudinary.uploader.destroy(public_id, resource_type="image")
+            except Exception:
+                pass
+        return
+
+    # 2. Delete from local disk if it is a local /uploads/ file
+    if not file_url.startswith(f"/uploads/{subdir}/"):
         return
 
     filename = Path(file_url).name
@@ -37,11 +92,11 @@ def _delete_local_file(file_url: str | None, subdir: str) -> None:
 
 
 def delete_local_avatar(avatar_url: str | None) -> None:
-    _delete_local_file(avatar_url, AVATAR_SUBDIR)
+    _delete_media_file(avatar_url, AVATAR_SUBDIR)
 
 
 def delete_local_cover(cover_url: str | None) -> None:
-    _delete_local_file(cover_url, COVER_SUBDIR)
+    _delete_media_file(cover_url, COVER_SUBDIR)
 
 
 async def _process_and_save_image(
@@ -87,10 +142,9 @@ async def _process_and_save_image(
                 rgb_img, target_size, method=Image.Resampling.LANCZOS
             )
 
-            ensure_upload_dirs()
-            filename = f"{prefix}_{uuid.uuid4().hex[:12]}.jpg"
-            output_path = UPLOAD_ROOT / subdir / filename
-            cropped.save(output_path, format="JPEG", quality=88, optimize=True)
+            out_buf = io.BytesIO()
+            cropped.save(out_buf, format="JPEG", quality=88, optimize=True)
+            jpeg_bytes = out_buf.getvalue()
     except UnidentifiedImageError:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -102,6 +156,32 @@ async def _process_and_save_image(
             detail="Could not process the uploaded image. Please try another photo.",
         )
 
+    file_stem = f"{prefix}_{uuid.uuid4().hex[:12]}"
+
+    # Upload to Cloudinary when configured (Production)
+    if is_cloudinary_enabled():
+        try:
+            _configure_cloudinary()
+            result = cloudinary.uploader.upload(
+                io.BytesIO(jpeg_bytes),
+                folder=f"raahi/{subdir}",
+                public_id=file_stem,
+                resource_type="image",
+                format="jpg",
+                overwrite=True,
+            )
+            return result["secure_url"]
+        except Exception:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Cloud media upload failed. Please try again in a moment.",
+            )
+
+    # Local disk fallback (Development & Pytest)
+    ensure_upload_dirs()
+    filename = f"{file_stem}.jpg"
+    output_path = UPLOAD_ROOT / subdir / filename
+    output_path.write_bytes(jpeg_bytes)
     return f"/uploads/{subdir}/{filename}"
 
 
