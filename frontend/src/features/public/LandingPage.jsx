@@ -7,6 +7,10 @@ import {
   MessageCircleQuestion,
   BookOpen,
   ArrowRight,
+  PlusCircle,
+  Sparkles,
+  BarChart3,
+  Image as ImageIcon,
 } from 'lucide-react';
 import Button from '../../components/ui/Button';
 import Card from '../../components/ui/Card';
@@ -57,9 +61,9 @@ export default function LandingPage() {
             </h1>
 
             <p className="max-w-xl text-base sm:text-lg text-coffee-brown leading-relaxed">
-              Find your people, discover communities and make every new city feel
-              a little more like home. Built for students, interns, and newcomers
-              navigating unfamiliar streets.
+              Find your people, join local circles, or start your own community
+              so every new city feels a little more like home. Built for
+              students, interns, and newcomers navigating unfamiliar streets.
             </p>
 
             <div className="flex flex-wrap items-center gap-4 pt-2">
@@ -69,11 +73,12 @@ export default function LandingPage() {
                   <ArrowRight className="h-4 w-4" />
                 </Button>
               </Link>
-              <a href="#how-it-works">
+              <Link to="/register">
                 <Button variant="outline" className="px-6 py-3 text-base">
-                  Discover Raahi
+                  <PlusCircle className="h-4 w-4 text-terracotta" />
+                  Start a community
                 </Button>
-              </a>
+              </Link>
             </div>
           </div>
 
@@ -208,6 +213,89 @@ export default function LandingPage() {
               </div>
             </Card>
           ))}
+        </div>
+      </section>
+
+      {/* CREATE YOUR OWN COMMUNITY (CREATOR MODE) */}
+      <section id="create-community" className="bg-surface/70 py-16">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 grid gap-10 lg:grid-cols-12 lg:items-center">
+          <div className="lg:col-span-6 space-y-4">
+            <Badge tone="terracotta">
+              <Sparkles className="h-3.5 w-3.5" />
+              Creator Mode Included Free
+            </Badge>
+            <h2 className="font-display text-3xl font-semibold text-deep-jamun">
+              Can&apos;t find your circle? Create one in minutes.
+            </h2>
+            <p className="text-sm sm:text-base text-coffee-brown leading-relaxed">
+              Whether it&apos;s a weekend running club in Pune, a Tamil readers
+              group in Bengaluru, or a study circle for your college batch,
+              every Raahi member can switch to Creator Mode and launch up to
+              4 communities for free.
+            </p>
+            <div className="pt-2">
+              <Link to="/register">
+                <Button variant="primary" className="px-6 py-3 text-base">
+                  <PlusCircle className="h-4 w-4" />
+                  Create your first community
+                </Button>
+              </Link>
+            </div>
+          </div>
+
+          <div className="lg:col-span-6 grid gap-4 sm:grid-cols-2">
+            <Card className="space-y-2">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-terracotta/15 text-terracotta">
+                <MapPin className="h-4 w-4" />
+              </div>
+              <h3 className="font-display text-lg font-semibold text-deep-jamun">
+                City &amp; Language Rules
+              </h3>
+              <p className="text-xs text-coffee-brown leading-relaxed">
+                Set your city, preferred languages, privacy level, and optional
+                gender eligibility so the right people find you.
+              </p>
+            </Card>
+
+            <Card className="space-y-2">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-sage-olive/20 text-deep-jamun">
+                <ImageIcon className="h-4 w-4" />
+              </div>
+              <h3 className="font-display text-lg font-semibold text-deep-jamun">
+                Custom Cover &amp; Group Chat
+              </h3>
+              <p className="text-xs text-coffee-brown leading-relaxed">
+                Upload a community cover banner, post updates, and host an
+                active group chat with built-in member moderation.
+              </p>
+            </Card>
+
+            <Card className="space-y-2">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-muted-haldi/35 text-deep-jamun">
+                <ShieldCheck className="h-4 w-4" />
+              </div>
+              <h3 className="font-display text-lg font-semibold text-deep-jamun">
+                Moderation Controls
+              </h3>
+              <p className="text-xs text-coffee-brown leading-relaxed">
+                Approve join requests, review member reports, and keep
+                discussions respectful with clear circle guidelines.
+              </p>
+            </Card>
+
+            <Card className="space-y-2">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-deep-jamun/10 text-deep-jamun">
+                <BarChart3 className="h-4 w-4" />
+              </div>
+              <h3 className="font-display text-lg font-semibold text-deep-jamun">
+                Growth Analytics
+              </h3>
+              <p className="text-xs text-coffee-brown leading-relaxed">
+                Track member growth, active posts, and engagement from your
+                Creator dashboard—and scale anytime with Creator Passes.
+              </p>
+            </Card>
+          </div>
         </div>
       </section>
 
