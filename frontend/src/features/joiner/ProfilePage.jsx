@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Lock, ShieldAlert, CheckCircle2 } from 'lucide-react';
+import { Lock, ShieldAlert, CheckCircle2, Sparkles } from 'lucide-react';
 import apiClient from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import Card from '../../components/ui/Card';
 import Input from '../../components/ui/Input';
 import Button from '../../components/ui/Button';
 import Badge from '../../components/ui/Badge';
+import SmartTagSelector from '../../components/ui/SmartTagSelector';
 
 const GENDER_LABELS = {
   male: 'Male',
@@ -28,6 +29,15 @@ export default function ProfilePage() {
   const [saveMessage, setSaveMessage] = useState('');
   const [saveError, setSaveError] = useState('');
 
+  // Interests, Languages & Preferred Cities state
+  const [presets, setPresets] = useState(null);
+  const [interests, setInterests] = useState([]);
+  const [languages, setLanguages] = useState([]);
+  const [preferredCities, setPreferredCities] = useState([]);
+  const [savingPrefs, setSavingPrefs] = useState(false);
+  const [prefsMessage, setPrefsMessage] = useState('');
+  const [prefsError, setPrefsError] = useState('');
+
   // Gender correction request state
   const [requestedGender, setRequestedGender] = useState('non_binary');
   const [reason, setReason] = useState('');
@@ -35,6 +45,13 @@ export default function ProfilePage() {
   const [corrMessage, setCorrMessage] = useState('');
   const [corrError, setCorrError] = useState('');
   const [submittingCorr, setSubmittingCorr] = useState(false);
+
+  useEffect(() => {
+    apiClient
+      .get('/users/profile-presets')
+      .then((res) => setPresets(res.data))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (profile) {
@@ -45,6 +62,23 @@ export default function ProfilePage() {
         bio: profile.bio || '',
         is_gender_public: profile.is_gender_public,
       });
+
+      setInterests(profile.interests?.length ? profile.interests : []);
+      setLanguages(
+        profile.languages?.length
+          ? profile.languages
+          : profile.preferred_language
+          ? [profile.preferred_language]
+          : []
+      );
+      setPreferredCities(
+        profile.preferred_cities?.length
+          ? profile.preferred_cities
+          : profile.city
+          ? [profile.city]
+          : []
+      );
+
       const fallback = ['male', 'female', 'non_binary'].find(
         (g) => g !== profile.gender
       );
@@ -81,6 +115,33 @@ export default function ProfilePage() {
     }
   };
 
+  const handleSavePreferences = async (e) => {
+    e.preventDefault();
+    setSavingPrefs(true);
+    setPrefsMessage('');
+    setPrefsError('');
+    try {
+      await apiClient.put('/users/me/preferences', {
+        interests,
+        languages,
+        preferred_cities: preferredCities,
+      });
+      await refreshUser();
+      setPrefsMessage(
+        'Interests, languages, and preferred cities saved! Your Home recommendations are now updated.'
+      );
+    } catch (err) {
+      const detail = err.response?.data?.detail;
+      setPrefsError(
+        Array.isArray(detail)
+          ? detail[0]?.msg
+          : detail || 'Failed to save preferences.'
+      );
+    } finally {
+      setSavingPrefs(false);
+    }
+  };
+
   const handleRequestCorrection = async (e) => {
     e.preventDefault();
     setSubmittingCorr(true);
@@ -96,11 +157,28 @@ export default function ProfilePage() {
       await loadCorrections();
     } catch (err) {
       const detail = err.response?.data?.detail;
-      setCorrError(Array.isArray(detail) ? detail[0]?.msg : detail || 'Request failed.');
+      setCorrError(
+        Array.isArray(detail) ? detail[0]?.msg : detail || 'Request failed.'
+      );
     } finally {
       setSubmittingCorr(false);
     }
   };
+
+  const minInterests = presets?.min_interests ?? 3;
+  const maxInterests = presets?.max_interests ?? 10;
+  const minLanguages = presets?.min_languages ?? 1;
+  const maxLanguages = presets?.max_languages ?? 10;
+  const minCities = presets?.min_cities ?? 1;
+  const maxCities = presets?.max_cities ?? 6;
+
+  const prefsValid =
+    interests.length >= minInterests &&
+    interests.length <= maxInterests &&
+    languages.length >= minLanguages &&
+    languages.length <= maxLanguages &&
+    preferredCities.length >= minCities &&
+    preferredCities.length <= maxCities;
 
   return (
     <div className="space-y-8">
@@ -121,7 +199,7 @@ export default function ProfilePage() {
               Personal &amp; City Details
             </h2>
             <p className="text-xs text-coffee-brown">
-              Update your city or language anytime when you relocate.
+              Update your name, bio, or primary city anytime.
             </p>
           </div>
           <Badge tone={user?.is_email_verified ? 'sage' : 'haldi'}>
@@ -162,14 +240,14 @@ export default function ProfilePage() {
           <div className="grid gap-4 sm:grid-cols-2">
             <Input
               id="profile-city"
-              label="Current City"
+              label="Primary City"
               value={form.city}
               onChange={(e) => setForm({ ...form, city: e.target.value })}
               required
             />
             <Input
               id="profile-lang"
-              label="Preferred Language"
+              label="Primary Language"
               value={form.preferred_language}
               onChange={(e) =>
                 setForm({ ...form, preferred_language: e.target.value })
@@ -212,6 +290,94 @@ export default function ProfilePage() {
             </Button>
           </div>
         </form>
+      </Card>
+
+      {/* Interests, Languages & Preferred Cities */}
+      <Card className="space-y-5">
+        <div className="flex items-start justify-between gap-4 border-b border-sandstone pb-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-terracotta" />
+              <h2 className="font-display text-xl font-semibold text-deep-jamun">
+                Interests, Languages &amp; Preferred Cities
+              </h2>
+            </div>
+            <p className="text-xs text-coffee-brown">
+              Used to personalize community recommendations on your Home dashboard.
+              Select from the list or type your own.
+            </p>
+          </div>
+          <Badge tone={profile?.onboarding_completed ? 'sage' : 'haldi'}>
+            {profile?.onboarding_completed ? 'Completed' : 'Incomplete'}
+          </Badge>
+        </div>
+
+        {prefsMessage && (
+          <div className="flex items-center gap-2 rounded-lg border border-sage-olive/50 bg-sage-olive/15 p-3 text-xs font-medium text-deep-jamun">
+            <CheckCircle2 className="h-4 w-4 text-sage-olive shrink-0" />
+            {prefsMessage}
+          </div>
+        )}
+        {prefsError && (
+          <div className="rounded-lg border border-terracotta bg-terracotta/10 p-3 text-xs text-terracotta-dark">
+            {prefsError}
+          </div>
+        )}
+
+        {!presets ? (
+          <p className="text-xs text-coffee-brown animate-pulse">
+            Loading preference options...
+          </p>
+        ) : (
+          <form onSubmit={handleSavePreferences} className="space-y-6">
+            <SmartTagSelector
+              label="Interests"
+              helperText="Choose 3 to 10 interests that describe what you enjoy."
+              presets={presets.interests}
+              selected={interests}
+              onChange={setInterests}
+              min={minInterests}
+              max={maxInterests}
+              placeholder="Search interests or type your own..."
+            />
+
+            <div className="border-t border-sandstone pt-5">
+              <SmartTagSelector
+                label="Languages"
+                helperText="Select multiple Indian languages you speak, or add another."
+                presets={presets.languages}
+                selected={languages}
+                onChange={setLanguages}
+                min={minLanguages}
+                max={maxLanguages}
+                placeholder="Search languages or type your own..."
+              />
+            </div>
+
+            <div className="border-t border-sandstone pt-5">
+              <SmartTagSelector
+                label="Preferred Cities"
+                helperText="Select cities you care about, or type your own."
+                presets={presets.cities}
+                selected={preferredCities}
+                onChange={setPreferredCities}
+                min={minCities}
+                max={maxCities}
+                placeholder="Search cities or type your own..."
+              />
+            </div>
+
+            <div className="pt-1">
+              <Button
+                type="submit"
+                variant="primary"
+                disabled={savingPrefs || !prefsValid}
+              >
+                {savingPrefs ? 'Saving preferences...' : 'Save Preferences'}
+              </Button>
+            </div>
+          </form>
+        )}
       </Card>
 
       {/* Protected Gender & Correction Workflow */}

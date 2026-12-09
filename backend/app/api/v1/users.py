@@ -1,16 +1,24 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
+from app.core.presets import (
+    PRESET_CITIES,
+    PRESET_INTERESTS,
+    PRESET_LANGUAGES,
+)
 from app.db.session import get_db
 from app.models.user import User, GenderCorrectionRequest
 from app.schemas.user import (
     UserMeResponse,
     UserProfileUpdateRequest,
+    ProfilePresetsOut,
+    UserPreferencesUpdateRequest,
+    RecommendedCommunityOut,
     GenderCorrectionCreateRequest,
     GenderCorrectionResponse,
 )
-from app.services import user_service
+from app.services import user_service, preferences_service
 
 router = APIRouter(prefix="/users", tags=["Users & Profiles"])
 
@@ -29,6 +37,15 @@ def _serialize_user_me(user: User) -> UserMeResponse:
     )
 
 
+@router.get("/profile-presets", response_model=ProfilePresetsOut)
+def get_profile_presets():
+    return ProfilePresetsOut(
+        interests=PRESET_INTERESTS,
+        languages=PRESET_LANGUAGES,
+        cities=PRESET_CITIES,
+    )
+
+
 @router.get("/me", response_model=UserMeResponse)
 def get_my_profile(current_user: User = Depends(get_current_user)):
     return _serialize_user_me(current_user)
@@ -42,6 +59,32 @@ def update_my_profile(
 ):
     updated_user = user_service.update_user_profile(db, current_user, payload)
     return _serialize_user_me(updated_user)
+
+
+@router.put("/me/preferences", response_model=UserMeResponse)
+def update_my_preferences(
+    payload: UserPreferencesUpdateRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    updated_user = preferences_service.update_user_preferences(
+        db, current_user, payload
+    )
+    return _serialize_user_me(updated_user)
+
+
+@router.get(
+    "/me/recommended-communities",
+    response_model=list[RecommendedCommunityOut],
+)
+def get_my_recommended_communities(
+    limit: int = Query(default=6, ge=1, le=20),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return preferences_service.get_recommended_communities(
+        db, current_user, limit=limit
+    )
 
 
 @router.post(

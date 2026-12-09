@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   Compass,
@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useSocket } from '../context/SocketContext';
+import CompleteProfileModal from '../components/ui/CompleteProfileModal';
 
 const NAV_ITEMS = [
   { to: '/app', label: 'Home', icon: Home, end: true },
@@ -38,8 +39,32 @@ export default function JoinerLayout() {
   const { unreadNotifications } = useSocket();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [showOnboarding, setShowOnboarding] = useState(false);
+
+  // Show the Complete Profile popup once per login session if onboarding is incomplete
+  useEffect(() => {
+    if (!user?.id || !user?.profile) return;
+    if (user.profile.onboarding_completed) {
+      setShowOnboarding(false);
+      return;
+    }
+    const dismissKey = `raahi_onboarding_dismissed_${user.id}`;
+    if (!sessionStorage.getItem(dismissKey)) {
+      setShowOnboarding(true);
+    }
+  }, [user?.id, user?.profile?.onboarding_completed]);
+
+  const handleCloseOnboarding = (completed) => {
+    if (!completed && user?.id) {
+      sessionStorage.setItem(`raahi_onboarding_dismissed_${user.id}`, '1');
+    }
+    setShowOnboarding(false);
+  };
 
   const handleLogout = async () => {
+    if (user?.id) {
+      sessionStorage.removeItem(`raahi_onboarding_dismissed_${user.id}`);
+    }
     await logout();
     navigate('/login');
   };
@@ -86,11 +111,19 @@ export default function JoinerLayout() {
             </p>
             <div className="flex items-center gap-1.5 text-coffee-brown">
               <MapPin className="h-3.5 w-3.5 text-terracotta shrink-0" />
-              <span className="truncate">{user.profile.city}</span>
+              <span className="truncate">
+                {user.profile.preferred_cities?.length
+                  ? user.profile.preferred_cities.join(', ')
+                  : user.profile.city}
+              </span>
             </div>
             <div className="flex items-center gap-1.5 text-coffee-brown">
               <Languages className="h-3.5 w-3.5 text-sage-olive shrink-0" />
-              <span className="truncate">{user.profile.preferred_language}</span>
+              <span className="truncate">
+                {user.profile.languages?.length
+                  ? user.profile.languages.join(', ')
+                  : user.profile.preferred_language}
+              </span>
             </div>
           </div>
         )}
@@ -178,6 +211,10 @@ export default function JoinerLayout() {
           <Outlet />
         </main>
       </div>
+
+      {showOnboarding && (
+        <CompleteProfileModal onClose={handleCloseOnboarding} />
+      )}
     </div>
   );
 }

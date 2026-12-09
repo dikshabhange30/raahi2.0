@@ -14,6 +14,10 @@ class UserProfileOut(BaseModel):
     preferred_language: str
     bio: str | None
     avatar_url: str | None
+    interests: list[str] = []
+    languages: list[str] = []
+    preferred_cities: list[str] = []
+    onboarding_completed: bool = False
 
     model_config = {"from_attributes": True}
 
@@ -44,6 +48,43 @@ class UserProfileUpdateRequest(BaseModel):
     preferred_language: str | None = Field(default=None, min_length=2, max_length=50)
     bio: str | None = Field(default=None, max_length=500)
     is_gender_public: bool | None = None
+
+
+class ProfilePresetsOut(BaseModel):
+    interests: list[str]
+    languages: list[str]
+    cities: list[str]
+    min_interests: int = 3
+    max_interests: int = 10
+    min_languages: int = 1
+    max_languages: int = 10
+    min_cities: int = 1
+    max_cities: int = 6
+
+
+class UserPreferencesUpdateRequest(BaseModel):
+    # Interests: strictly minimum 3, maximum 10
+    interests: list[str] = Field(..., min_length=3, max_length=10)
+    # Languages: change min_length=1 to 4 if you want to strictly require 4 languages
+    languages: list[str] = Field(..., min_length=1, max_length=10)
+    preferred_cities: list[str] = Field(..., min_length=1, max_length=6)
+
+
+class RecommendedCommunityOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    description: str
+    city: str
+    primary_language: str
+    category: str
+    visibility: str
+    gender_eligibility: str
+    owner_name: str
+    active_member_count: int
+    is_joined: bool
+    is_owner: bool
+    match_score: int
+    match_reasons: list[str]
 
 
 class GenderCorrectionCreateRequest(BaseModel):
