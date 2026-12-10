@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { ShieldBan, Unlock, Scale, Flag } from 'lucide-react';
+import { ShieldBan, Unlock, Scale, Flag, KeyRound } from 'lucide-react';
 import apiClient from '../../api/client';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import Badge from '../../components/ui/Badge';
+import Input from '../../components/ui/Input';
 
 export default function SettingsPage() {
   const [blocked, setBlocked] = useState([]);
@@ -12,6 +13,14 @@ export default function SettingsPage() {
   const [myAppeals, setMyAppeals] = useState([]);
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState('');
+
+  const [pwForm, setPwForm] = useState({
+    current_password: '',
+    new_password: '',
+    confirm_password: '',
+  });
+  const [pwLoading, setPwLoading] = useState(false);
+  const [pwFeedback, setPwFeedback] = useState({ type: '', text: '' });
 
   const loadSafetyData = async () => {
     setLoading(true);
@@ -34,6 +43,38 @@ export default function SettingsPage() {
   useEffect(() => {
     loadSafetyData();
   }, []);
+
+  const handleChangePassword = async (e) => {
+    e.preventDefault();
+    if (pwForm.new_password !== pwForm.confirm_password) {
+      setPwFeedback({ type: 'error', text: 'New passwords do not match.' });
+      return;
+    }
+
+    setPwLoading(true);
+    setPwFeedback({ type: '', text: '' });
+    try {
+      const res = await apiClient.post('/auth/change-password', pwForm);
+      setPwFeedback({
+        type: 'success',
+        text: res.data.message || 'Password updated successfully.',
+      });
+      setPwForm({
+        current_password: '',
+        new_password: '',
+        confirm_password: '',
+      });
+    } catch (err) {
+      const detail = err.response?.data?.detail;
+      const msg = Array.isArray(detail) ? detail[0]?.msg : detail;
+      setPwFeedback({
+        type: 'error',
+        text: msg || 'Could not update password.',
+      });
+    } finally {
+      setPwLoading(false);
+    }
+  };
 
   const handleUnblock = async (blockedId) => {
     await apiClient.delete(`/users/${blockedId}/block`);
@@ -76,6 +117,70 @@ export default function SettingsPage() {
           {feedback}
         </div>
       )}
+
+      {/* Account Security: Change Password */}
+      <Card className="space-y-4">
+        <div className="flex items-center gap-2 border-b border-sandstone pb-3">
+          <KeyRound className="h-5 w-5 text-terracotta" />
+          <div>
+            <h2 className="font-display text-xl font-semibold text-deep-jamun">
+              Change Password
+            </h2>
+            <p className="text-xs text-coffee-brown">
+              Update your password anytime. Other active sessions will be signed
+              out automatically.
+            </p>
+          </div>
+        </div>
+
+        {pwFeedback.text && (
+          <div
+            className={`rounded-xl border p-3 text-xs ${
+              pwFeedback.type === 'error'
+                ? 'border-terracotta bg-terracotta/10 text-terracotta-dark'
+                : 'border-sage-olive/50 bg-sage-olive/15 text-deep-jamun'
+            }`}
+          >
+            {pwFeedback.text}
+          </div>
+        )}
+
+        <form onSubmit={handleChangePassword} className="space-y-3.5 max-w-md">
+          <Input
+            label="Current Password"
+            type="password"
+            required
+            value={pwForm.current_password}
+            onChange={(e) =>
+              setPwForm({ ...pwForm, current_password: e.target.value })
+            }
+          />
+          <Input
+            label="New Password"
+            type="password"
+            required
+            minLength={8}
+            placeholder="Min 8 chars, include letter & number"
+            value={pwForm.new_password}
+            onChange={(e) =>
+              setPwForm({ ...pwForm, new_password: e.target.value })
+            }
+          />
+          <Input
+            label="Confirm New Password"
+            type="password"
+            required
+            minLength={8}
+            value={pwForm.confirm_password}
+            onChange={(e) =>
+              setPwForm({ ...pwForm, confirm_password: e.target.value })
+            }
+          />
+          <Button type="submit" variant="primary" disabled={pwLoading}>
+            {pwLoading ? 'Updating...' : 'Update Password'}
+          </Button>
+        </form>
+      </Card>
 
       {/* Moderation Notices & Appeals */}
       <Card className="space-y-4">

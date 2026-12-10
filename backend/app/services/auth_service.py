@@ -136,10 +136,16 @@ def authenticate_user(
     normalized_email = email.lower().strip()
     user = db.query(User).filter(User.email == normalized_email).first()
 
-    if not user or not verify_password(password, user.password_hash):
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No account found with this email.",
+        )
+
+    if not verify_password(password, user.password_hash):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid email or password.",
+            detail="Incorrect password. Please try again.",
         )
 
     if user.status != "active":
@@ -269,6 +275,36 @@ def reset_user_password(db: Session, raw_token: str, new_password: str) -> None:
     record.used_at = now
 
     # Security best practice: revoke all existing sessions on password reset
+    db.query(UserSession).filter(
+        UserSession.user_id == user.id,
+        UserSession.revoked_at.is_(None),
+    ).update({"revoked_at": now})
+
+    db.commit()
+
+
+def change_user_password(
+    db: Session,
+    user: User,
+    current_password: str,
+    new_password: str,
+) -> None:
+    if not verify_password(current_password, user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Current password is incorrect.",
+        )
+
+    if verify_password(new_password, user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="New password must be different from your current password.",
+        )
+
+    now = datetime.now(timezone.utc)
+    user.password_hash = hash_password(new_password)
+
+    # Revoke active refresh sessions on other devices
     db.query(UserSession).filter(
         UserSession.user_id == user.id,
         UserSession.revoked_at.is_(None),

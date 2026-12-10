@@ -53,11 +53,13 @@ def send_otp_email(to_email: str, otp_code: str, purpose: str) -> bool:
     (with SMTP fallback if BREVO_API_KEY is not set).
     Skips real network delivery during Pytest runs.
     """
-    action_label = (
-        "complete your Raahi registration"
-        if purpose == "register"
-        else "sign in to your Raahi account"
-    )
+    if purpose == "register":
+        action_label = "complete your Raahi registration"
+    elif purpose == "reset_password":
+        action_label = "reset your Raahi password"
+    else:
+        action_label = "sign in to your Raahi account"
+        
     subject = f"{otp_code} is your Raahi verification code"
 
     plain_body = (

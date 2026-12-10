@@ -1,8 +1,10 @@
 from fastapi import APIRouter, Depends, Request, status
 from sqlalchemy.orm import Session
 
+from app.api.deps import get_current_user
 from app.core.config import settings
 from app.db.session import get_db
+from app.models.user import User
 from app.schemas.auth import (
     RegisterRequest,
     RegisterResponse,
@@ -14,8 +16,11 @@ from app.schemas.auth import (
     ForgotPasswordRequest,
     ForgotPasswordResponse,
     ResetPasswordRequest,
+    ChangePasswordRequest,
+    ResetPasswordOTPRequest,
 )
-from app.services import auth_service
+from app.schemas.otp import SendOTPResponse
+from app.services import auth_service, otp_service
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -100,3 +105,42 @@ def reset_password(
         db, raw_token=payload.token, new_password=payload.new_password
     )
     return {"message": "Password has been reset. Please log in with your new password."}
+
+
+@router.post("/change-password", status_code=status.HTTP_200_OK)
+def change_password(
+    payload: ChangePasswordRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    auth_service.change_user_password(
+        db,
+        user=current_user,
+        current_password=payload.current_password,
+        new_password=payload.new_password,
+    )
+    return {"message": "Password updated successfully."}
+
+
+@router.post("/forgot-password/otp", response_model=SendOTPResponse)
+def send_reset_password_otp(
+    payload: ForgotPasswordRequest,
+    db: Session = Depends(get_db),
+):
+    return otp_service.request_email_otp(
+        db, email=payload.email, purpose="reset_password"
+    )
+
+
+@router.post("/reset-password/otp", status_code=status.HTTP_200_OK)
+def reset_password_with_otp(
+    payload: ResetPasswordOTPRequest,
+    db: Session = Depends(get_db),
+):
+    otp_service.reset_password_with_otp(
+        db,
+        email=payload.email,
+        otp_code=payload.otp_code,
+        new_password=payload.new_password,
+    )
+    return {"message": "Password reset successfully. You can now sign in."}

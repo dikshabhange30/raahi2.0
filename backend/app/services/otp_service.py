@@ -3,6 +3,8 @@ from datetime import datetime, timedelta, timezone
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.models.user import User, UserEntitlement, UserProfile, UserSession
+
 from app.core.config import settings
 from app.core.security import hash_password, hash_token
 from app.models.otp import EmailOTP
@@ -248,3 +250,31 @@ def verify_register_with_otp(
     return _build_token_pair(
         db, user, user_agent=user_agent, ip_address=ip_address
     )
+
+
+def reset_password_with_otp(
+    db: Session,
+    email: str,
+    otp_code: str,
+    new_password: str,
+) -> None:
+    normalized_email = email.lower().strip()
+    _verify_and_consume_otp(db, normalized_email, "reset_password", otp_code)
+
+    user = db.query(User).filter(User.email == normalized_email).first()
+    if not user or user.status != "active":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="User account is unavailable.",
+        )
+
+    now = _utc_now()
+    user.password_hash = hash_password(new_password)
+
+    # Revoke all existing sessions on password reset
+    db.query(UserSession).filter(
+        UserSession.user_id == user.id,
+        UserSession.revoked_at.is_(None),
+    ).update({"revoked_at": now})
+
+    db.commit()
