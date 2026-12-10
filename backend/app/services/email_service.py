@@ -1,15 +1,57 @@
+import json
 import os
 import smtplib
 import sys
+import urllib.error
+import urllib.request
 from email.message import EmailMessage
 
 from app.core.config import settings
 
+BREVO_API_URL = "https://api.brevo.com/v3/smtp/email"
+
+
+def _send_via_brevo(
+    to_email: str,
+    subject: str,
+    plain_body: str,
+    html_body: str,
+    api_key: str,
+    sender_email: str,
+    sender_name: str,
+) -> bool:
+    payload = {
+        "sender": {"name": sender_name, "email": sender_email},
+        "to": [{"email": to_email}],
+        "subject": subject,
+        "textContent": plain_body,
+        "htmlContent": html_body,
+    }
+    req = urllib.request.Request(
+        BREVO_API_URL,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "accept": "application/json",
+            "api-key": api_key,
+            "content-type": "application/json",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            return 200 <= resp.status < 300
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")
+        raise RuntimeError(f"Brevo API error ({exc.code}): {detail}") from exc
+    except urllib.error.URLError as exc:
+        raise RuntimeError(f"Brevo network error: {exc.reason}") from exc
+
 
 def send_otp_email(to_email: str, otp_code: str, purpose: str) -> bool:
     """
-    Sends a 6-digit OTP email valid for 10 minutes via Gmail SMTP.
-    Skips real network delivery during Pytest runs or when SMTP_ENABLED=false.
+    Sends a 6-digit OTP email valid for 10 minutes via Brevo HTTPS API
+    (with SMTP fallback if BREVO_API_KEY is not set).
+    Skips real network delivery during Pytest runs.
     """
     action_label = (
         "complete your Raahi registration"
@@ -55,7 +97,44 @@ def send_otp_email(to_email: str, otp_code: str, purpose: str) -> bool:
     """
 
     # Never send real emails during automated pytest runs
-    if os.getenv("PYTEST_CURRENT_TEST") or not settings.SMTP_ENABLED:
+    if os.getenv("PYTEST_CURRENT_TEST"):
+        print(f"[DEV EMAIL] To: {to_email} | Purpose: {purpose} | OTP: {otp_code}")
+        return False
+
+    brevo_api_key = (
+        os.getenv("BREVO_API_KEY")
+        or getattr(settings, "BREVO_API_KEY", "")
+        or ""
+    ).strip()
+    brevo_sender_email = (
+        os.getenv("BREVO_SENDER_EMAIL")
+        or getattr(settings, "BREVO_SENDER_EMAIL", "")
+        or getattr(settings, "SMTP_USER", "")
+        or ""
+    ).strip()
+    brevo_sender_name = (
+        os.getenv("BREVO_SENDER_NAME")
+        or getattr(settings, "BREVO_SENDER_NAME", "")
+        or getattr(settings, "SMTP_FROM_NAME", "")
+        or "Raahi"
+    ).strip()
+
+    if brevo_api_key:
+        if not brevo_sender_email:
+            raise RuntimeError(
+                "BREVO_API_KEY is set, but BREVO_SENDER_EMAIL is missing."
+            )
+        return _send_via_brevo(
+            to_email=to_email,
+            subject=subject,
+            plain_body=plain_body,
+            html_body=html_body,
+            api_key=brevo_api_key,
+            sender_email=brevo_sender_email,
+            sender_name=brevo_sender_name,
+        )
+
+    if not settings.SMTP_ENABLED:
         print(f"[DEV EMAIL] To: {to_email} | Purpose: {purpose} | OTP: {otp_code}")
         return False
 
@@ -83,9 +162,14 @@ def send_otp_email(to_email: str, otp_code: str, purpose: str) -> bool:
 
 if __name__ == "__main__":
     # Quick manual test: python -m app.services.email_service recipient@example.com
-    target = sys.argv[1] if len(sys.argv) > 1 else settings.SMTP_USER
+    default_target = (
+        os.getenv("BREVO_SENDER_EMAIL")
+        or getattr(settings, "BREVO_SENDER_EMAIL", "")
+        or settings.SMTP_USER
+    )
+    target = sys.argv[1] if len(sys.argv) > 1 else default_target
     if not target:
         print("Usage: python -m app.services.email_service your_email@gmail.com")
         sys.exit(1)
-    sent = send_otp_email(target, "482915", "login")
+    sent = send_otp_email(target, "482915", "register")
     print(f"Real email sent to {target}: {sent}")
