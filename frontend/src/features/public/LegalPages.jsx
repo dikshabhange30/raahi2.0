@@ -5,7 +5,7 @@ import Card from '../../components/ui/Card';
 const BUSINESS_INFO = {
   brand: 'Raahi',
   legalName: 'Raahi Community Platform', // Replace with your registered entity / proprietor name for KYC
-  supportEmail: 'support@raahi.in',      // Replace with your active support email
+  supportEmail: 'dikshabhange5@gmail.com',      // Replace with your active support email
   address: 'Pune, Maharashtra, India',   // Replace with full operating address for Razorpay Live KYC
   lastUpdated: 'December 2026',
 };
